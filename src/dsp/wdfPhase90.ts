@@ -21,10 +21,37 @@
  */
 
 import {
-  invertMatrix2x2,
-  invertMatrix3x3,
-  invertMatrix4x4,
+  invertFlat2x2,
+  invertFlat3x3,
+  invertFlat4x4,
 } from './wdfLinearAlgebra';
+
+/**
+ * M4 (-fno-exceptions / geatsc ready) integer status codes for non-throwing core APIs.
+ */
+export enum WdfStatusCode {
+  OK = 0,
+  ERR_INVALID_SAMPLE_RATE = 1,
+  ERR_INVALID_PARAM_ID = 2,
+  ERR_INVALID_PARAM_VALUE = 3,
+  ERR_SINGULAR_MATRIX = 4,
+  ERR_BUFFER_LENGTH_MISMATCH = 5,
+}
+
+// Static flat topology incidence tables (zero allocations during prepare/setupWDF)
+const QV_IN_FLAT = new Float64Array([
+  1, 0, -1, -1,
+  0, 1, -1, -1,
+]);
+const QI_IN_FLAT = new Float64Array([
+  1, 0, 0, -1,
+  0, 1, 0, -1,
+]);
+const Q_OUT_FLAT = new Float64Array([
+  1, 0, 0, -1, 1, -1,
+  0, 1, 0, -1, 0, -1,
+  0, 0, 1, 0, 0, -1,
+]);
 
 export interface JFETParams {
   Vp: number;     // Pinch-off voltage: -2.021 V (DAFx24 Table 1, 2N5952)
@@ -457,6 +484,16 @@ export class MXRPhase90WDF {
   private readonly S_out = new Float64Array(36);
   private readonly b_out = new Float64Array(6);
 
+  // M4 Static-memory preallocated flat scratch buffers for setupWDF() (zero heap allocs)
+  private readonly setupInvZIn = new Float64Array(4);
+  private readonly setupMIn = new Float64Array(4);
+  private readonly setupMInInv = new Float64Array(4);
+  private readonly setupM0Eq = new Float64Array(16);
+  private readonly setupAug4x8 = new Float64Array(32);
+  private readonly setupInvZOut = new Float64Array(6);
+  private readonly setupMOut = new Float64Array(9);
+  private readonly setupMOutInv = new Float64Array(9);
+
   // AC-coupled musical feedback state (prevV2Relative = V2 - Vref)
   private prevV2Relative: number = 0.0;
 
@@ -542,14 +579,31 @@ export class MXRPhase90WDF {
   // Core GeaStack-Ready Lifecycle API (M1.9 / M2.1 / M2.13)
   // -------------------------------------------------------------------------
 
+  /**
+   * M4 non-throwing, -fno-exceptions-ready prepare returning WdfStatusCode.
+   */
+  public prepareChecked(sampleRate: number): WdfStatusCode {
+    if (typeof sampleRate !== 'number' || !Number.isFinite(sampleRate) || sampleRate <= 0) {
+      return WdfStatusCode.ERR_INVALID_SAMPLE_RATE;
+    }
+    this.fs = sampleRate;
+    const status = this.setupWdfChecked();
+    if (status !== WdfStatusCode.OK) {
+      return status;
+    }
+    this.reset(this.initializeAtDcEquilibrium);
+    return WdfStatusCode.OK;
+  }
+
   public prepare(sampleRate: number): void {
     assertFiniteNumber(sampleRate, 'sampleRate');
     if (sampleRate <= 0) {
       throw new RangeError(`Invalid sampleRate: ${sampleRate}`);
     }
-    this.fs = sampleRate;
-    this.setupWDF();
-    this.reset(this.initializeAtDcEquilibrium);
+    const status = this.prepareChecked(sampleRate);
+    if (status !== WdfStatusCode.OK) {
+      throw new Error(`WDF matrix setup failed with status code ${status} at fs=${sampleRate}`);
+    }
   }
 
   public reset(initializeAtDcEquilibrium: boolean = this.initializeAtDcEquilibrium): void {
@@ -829,6 +883,170 @@ export class MXRPhase90WDF {
   }
 
   // -------------------------------------------------------------------------
+  // M3.10 Minimal Host-Independent Numeric Parameter Contract (GeaStack-ready)
+  // Matches Phase90ParamId integer IDs without importing host/audio modules.
+  // -------------------------------------------------------------------------
+
+  /**
+   * M4 non-throwing, -fno-exceptions-ready numeric parameter setter returning WdfStatusCode.
+   * Mirrors the native C++17 `MXRPhase90WdfCore::setParameterChecked` contract 1:1.
+   */
+  public setParameterChecked(parameterId: number, value: number): WdfStatusCode {
+    if (typeof parameterId !== 'number' || !Number.isFinite(parameterId)) {
+      return WdfStatusCode.ERR_INVALID_PARAM_ID;
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+    }
+    switch (parameterId) {
+      case 0: // LFO_RATE_HZ
+        if (value < 0.0 || value > 50.0) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.speedHz = value;
+        return WdfStatusCode.OK;
+      case 1: // LFO_BIAS_V
+        if (value < 2.0 || value > 4.5) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.lfoOffset = value;
+        return WdfStatusCode.OK;
+      case 2: // LFO_AMPLITUDE_V
+        if (value < 0.0) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.lfoAmplitude = value;
+        return WdfStatusCode.OK;
+      case 3: // LFO_DUTY_CYCLE
+        if (value <= 0.0 || value >= 1.0) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.lfoDutyCycle = value;
+        return WdfStatusCode.OK;
+      case 4: // FEEDBACK_AMOUNT
+        if (value < 0.0 || value > 0.95) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.feedbackAmount = value;
+        return WdfStatusCode.OK;
+      case 10: // PROFILE
+        if (value !== 0 && value !== 1) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.setProfile(value === 0 ? 'paper_reference' : 'vintage_musical');
+        return WdfStatusCode.OK;
+      case 11: // JFET_MODEL
+        if (value !== 0 && value !== 1) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.jfetModel = value === 0 ? 'paper_reference' : 'smooth_musical';
+        this.syncInternalIds();
+        return WdfStatusCode.OK;
+      case 12: // ACTIVE_STAGES
+        if (!Number.isInteger(value) || value < 1 || value > 4) {
+          return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        }
+        this.activeStages = value;
+        return WdfStatusCode.OK;
+      case 13: // FEEDBACK_ENABLED
+        this.feedbackEnabled = value !== 0;
+        return WdfStatusCode.OK;
+      case 14: // LFO_SHAPE
+        if (value !== 0 && value !== 1) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.lfoShape = value === 0 ? 'pure_triangle' : 'curved_analog';
+        this.syncInternalIds();
+        return WdfStatusCode.OK;
+      case 15: // JFET_MATCHING_SPREAD
+        if (value < 0.0 || value > 0.25) return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.jfetMatchingSpread = value;
+        this.updateStageJfetParams();
+        return WdfStatusCode.OK;
+      case 16: // ANALOG_WARMTH
+        this.analogWarmth = value !== 0;
+        return WdfStatusCode.OK;
+      case 17: // OUTPUT_GAIN_MODE
+        if (value === 0) this.outputGainMode = 'stage3_analytical';
+        else if (value === 1) this.outputGainMode = 'unity_total';
+        else if (value === 2) this.outputGainMode = 'raw';
+        else if (value === 3) this.outputGainMode = 'authors_mkup12';
+        else return WdfStatusCode.ERR_INVALID_PARAM_VALUE;
+        this.syncInternalIds();
+        return WdfStatusCode.OK;
+      case 22: // EXTRA_DC_BLOCKER
+        this.extraDcBlockerEnabled = value !== 0;
+        return WdfStatusCode.OK;
+      case 23: // LFO_FROZEN
+        this.lfoFrozen = value !== 0;
+        return WdfStatusCode.OK;
+      case 24: // LFO_FROZEN_PHASE
+        {
+          const p = value % 1.0;
+          this.lfoFrozenPhase = p < 0 ? p + 1.0 : p;
+          this.lfoPhase = this.lfoFrozenPhase;
+        }
+        return WdfStatusCode.OK;
+      case 30: // SAMPLE_RATE
+        return this.prepareChecked(value);
+      case 31: // INIT_AT_DC_EQUILIBRIUM
+        this.initializeAtDcEquilibrium = value !== 0;
+        return WdfStatusCode.OK;
+      case 41: // DIAGNOSTICS_ENABLED
+        this.diagnosticsEnabled = value !== 0;
+        return WdfStatusCode.OK;
+      default:
+        return WdfStatusCode.ERR_INVALID_PARAM_ID;
+    }
+  }
+
+  public setParameter(parameterId: number, value: number): void {
+    assertFiniteNumber(parameterId, 'parameterId');
+    assertFiniteNumber(value, 'parameterValue');
+    const status = this.setParameterChecked(parameterId, value);
+    if (status === WdfStatusCode.ERR_INVALID_PARAM_ID) {
+      throw new RangeError(`Unsupported MXRPhase90WDF parameterId: ${parameterId}`);
+    }
+    if (status !== WdfStatusCode.OK) {
+      throw new RangeError(
+        `Invalid parameter value (${value}) for parameterId=${parameterId} (status=${status})`
+      );
+    }
+  }
+
+  public getParameter(parameterId: number): number {
+    switch (parameterId) {
+      case 0:
+        return this.speedHz;
+      case 1:
+        return this.lfoOffset;
+      case 2:
+        return this.lfoAmplitude;
+      case 3:
+        return this.lfoDutyCycle;
+      case 4:
+        return this.feedbackAmount;
+      case 10:
+        return this.profile === 'paper_reference' ? 0 : 1;
+      case 11:
+        return this.jfetModel === 'paper_reference' ? 0 : 1;
+      case 12:
+        return this.activeStages;
+      case 13:
+        return this.feedbackEnabled ? 1 : 0;
+      case 14:
+        return this.lfoShape === 'pure_triangle' ? 0 : 1;
+      case 15:
+        return this.jfetMatchingSpread;
+      case 16:
+        return this.analogWarmth ? 1 : 0;
+      case 17:
+        if (this.outputGainMode === 'stage3_analytical') return 0;
+        if (this.outputGainMode === 'unity_total') return 1;
+        if (this.outputGainMode === 'raw') return 2;
+        return 3;
+      case 22:
+        return this.extraDcBlockerEnabled ? 1 : 0;
+      case 23:
+        return this.lfoFrozen ? 1 : 0;
+      case 24:
+        return this.lfoFrozenPhase;
+      case 30:
+        return this.fs;
+      case 31:
+        return this.initializeAtDcEquilibrium ? 1 : 0;
+      case 41:
+        return this.diagnosticsEnabled ? 1 : 0;
+      default:
+        throw new RangeError(`Unsupported MXRPhase90WDF parameterId: ${parameterId}`);
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Backwards-Compatible Setter Wrappers (with M2.14 Validation)
   // -------------------------------------------------------------------------
 
@@ -934,7 +1152,11 @@ export class MXRPhase90WDF {
   // WDF Matrix Precomputation (Eqs. 4, 6, 20, 21, 22 + M1.6 Equilibration)
   // -------------------------------------------------------------------------
 
-  private setupWDF(): void {
+  /**
+   * M4 zero-allocation static-memory WDF matrix precomputation using flat Float64Arrays.
+   * Returns WdfStatusCode.OK or WdfStatusCode.ERR_SINGULAR_MATRIX (no exceptions thrown).
+   */
+  private setupWdfChecked(): WdfStatusCode {
     const dt = 1.0 / this.fs;
 
     // Optional legacy 22 Hz HPF coefficient (unused when extraDcBlockerEnabled = false)
@@ -946,46 +1168,38 @@ export class MXRPhase90WDF {
     this.lfoFilterAlpha = 1.0 - Math.exp(-dt / rcLfo);
 
     // -----------------------------------------------------------------------
-    // 1. Stage 1: Input Buffer (DAFx24 Fig. 1, Eq. 20)
-    // Port ordering strictly matching QI_in (col 2 = [0,0]^T is norator load RL):
-    //   Port 0: Vin in series with R1 (10 kOhm), b_in[0] = -Vin
-    //   Port 1: C1 (10 nF), Z1 = 1 / (2 * fs * C1), b_in[1][k] = a_in[1][k-1]
-    //   Port 2: RL (1 GOhm, op-amp output V1), b_in[2] = 0, V1 = a_in[2] / 2
-    //   Port 3: Vref in series with R2 (470 kOhm), b_in[3] = +Vref
+    // 1. Stage 1: Input Buffer (DAFx24 Fig. 1, Eq. 20) — Flat Float64Array
     // -----------------------------------------------------------------------
-    const Z1_in = 1.0 / (2.0 * this.fs * this.C1);
-    const Z_in = [this.R1, Z1_in, this.RL, this.R2];
+    const invZIn = this.setupInvZIn;
+    invZIn[0] = 1.0 / this.R1;
+    invZIn[1] = 2.0 * this.fs * this.C1;
+    invZIn[2] = 1.0 / this.RL;
+    invZIn[3] = 1.0 / this.R2;
 
-    const QV_in = [
-      [1, 0, -1, -1],
-      [0, 1, -1, -1],
-    ];
-    const QI_in = [
-      [1, 0, 0, -1],
-      [0, 1, 0, -1],
-    ];
-
-    const M_in: number[][] = [
-      [0, 0],
-      [0, 0],
-    ];
+    const mIn = this.setupMIn;
     for (let r = 0; r < 2; r++) {
+      const rOff = r * 4;
       for (let c = 0; c < 2; c++) {
+        const cOff = c * 4;
         let sum = 0.0;
         for (let k = 0; k < 4; k++) {
-          sum += QI_in[r][k] * (1.0 / Z_in[k]) * QV_in[c][k];
+          sum += QI_IN_FLAT[rOff + k] * invZIn[k] * QV_IN_FLAT[cOff + k];
         }
-        M_in[r][c] = sum;
+        mIn[r * 2 + c] = sum;
       }
     }
-    const Minv_in = invertMatrix2x2(M_in);
+    const mInInv = this.setupMInInv;
+    if (invertFlat2x2(mIn, mInInv) !== 0) {
+      return WdfStatusCode.ERR_SINGULAR_MATRIX;
+    }
 
     for (let i = 0; i < 4; i++) {
       for (let j = 0; j < 4; j++) {
         let sum = 0.0;
         for (let r = 0; r < 2; r++) {
+          const qvRI = QV_IN_FLAT[r * 4 + i];
           for (let c = 0; c < 2; c++) {
-            sum += QV_in[r][i] * Minv_in[r][c] * QI_in[c][j] * (1.0 / Z_in[j]);
+            sum += qvRI * mInInv[r * 2 + c] * QI_IN_FLAT[c * 4 + j] * invZIn[j];
           }
         }
         this.S_in[i * 4 + j] = 2.0 * sum - (i === j ? 1.0 : 0.0);
@@ -993,8 +1207,7 @@ export class MXRPhase90WDF {
     }
 
     // -----------------------------------------------------------------------
-    // 2. Stage 2: Phase-Shifting Unit (DAFx24 Fig. 2(b), Eq. 21)
-    // Algebraic Equilibration & Symbolic Cancellation of g_s = 1/Rs (M1.6)
+    // 2. Stage 2: Phase-Shifting Unit (DAFx24 Fig. 2(b), Eq. 21) — Flat Float64Array
     // -----------------------------------------------------------------------
     this.gC2 = 2.0 * this.fs * this.C2;
     this.invGC2 = 1.0 / this.gC2;
@@ -1004,72 +1217,71 @@ export class MXRPhase90WDF {
     const gR4 = 1.0 / this.R4;
     const gR5 = 1.0 / this.R5;
 
-    const M0_eq: number[][] = [
-      [1.0, 0.0, 0.0, -this.Rs * (gR3 + this.gC2)],
-      [0.0, gR5 * this.invGC2, 0.0, -1.0],
-      [0.0, 0.0, 1.0, -gR3 / gR4],
-      [0.0, 1.0, 0.0, 1.0 + this.Rs * (gR3 + 2.0 * this.gC2)],
-    ];
+    const m0Eq = this.setupM0Eq;
+    m0Eq[0] = 1.0; m0Eq[1] = 0.0;              m0Eq[2] = 0.0; m0Eq[3] = -this.Rs * (gR3 + this.gC2);
+    m0Eq[4] = 0.0; m0Eq[5] = gR5 * this.invGC2; m0Eq[6] = 0.0; m0Eq[7] = -1.0;
+    m0Eq[8] = 0.0; m0Eq[9] = 0.0;              m0Eq[10] = 1.0; m0Eq[11] = -gR3 / gR4;
+    m0Eq[12] = 0.0; m0Eq[13] = 1.0;            m0Eq[14] = 0.0; m0Eq[15] = 1.0 + this.Rs * (gR3 + 2.0 * this.gC2);
 
-    const invM0_eq = invertMatrix4x4(M0_eq);
-    for (let r = 0; r < 4; r++) {
-      for (let c = 0; c < 4; c++) {
-        this.M0_eq_inv[r * 4 + c] = invM0_eq[r][c];
-      }
+    if (invertFlat4x4(m0Eq, this.M0_eq_inv, this.setupAug4x8) !== 0) {
+      return WdfStatusCode.ERR_SINGULAR_MATRIX;
     }
 
     // Sherman-Morrison rank-1 vectors for M_eq(g5) = M0_eq + (g5/gC2) * e1 * e1^T
-    this.smU[0] = invM0_eq[0][1];
-    this.smU[1] = invM0_eq[1][1];
-    this.smU[2] = invM0_eq[2][1];
-    this.smU[3] = invM0_eq[3][1];
+    this.smU[0] = this.M0_eq_inv[1];
+    this.smU[1] = this.M0_eq_inv[5];
+    this.smU[2] = this.M0_eq_inv[9];
+    this.smU[3] = this.M0_eq_inv[13];
 
-    this.smV[0] = invM0_eq[1][0];
-    this.smV[1] = invM0_eq[1][1];
-    this.smV[2] = invM0_eq[1][2];
-    this.smV[3] = invM0_eq[1][3];
+    this.smV[0] = this.M0_eq_inv[4];
+    this.smV[1] = this.M0_eq_inv[5];
+    this.smV[2] = this.M0_eq_inv[6];
+    this.smV[3] = this.M0_eq_inv[7];
 
-    this.smAlpha = invM0_eq[1][1];
+    this.smAlpha = this.M0_eq_inv[5];
 
     // -----------------------------------------------------------------------
-    // 3. Stage 3: Output Mixer & High-Pass Filter (DAFx24 Fig. 3, Eq. 22)
+    // 3. Stage 3: Output Mixer & High-Pass Filter (DAFx24 Fig. 3, Eq. 22) — Flat Float64Array
     // -----------------------------------------------------------------------
-    const Z3_out = 1.0 / (2.0 * this.fs * this.C3);
-    const Z_out = [this.R6, this.R6, Z3_out, this.R7, this.R6, this.R6];
+    const invZOut = this.setupInvZOut;
+    invZOut[0] = 1.0 / this.R6;
+    invZOut[1] = 1.0 / this.R6;
+    invZOut[2] = 2.0 * this.fs * this.C3;
+    invZOut[3] = 1.0 / this.R7;
+    invZOut[4] = 1.0 / this.R6;
+    invZOut[5] = 1.0 / this.R6;
 
-    const Q_out = [
-      [1, 0, 0, -1, 1, -1],
-      [0, 1, 0, -1, 0, -1],
-      [0, 0, 1, 0, 0, -1],
-    ];
-
-    const M_out: number[][] = [
-      [0, 0, 0],
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
+    const mOut = this.setupMOut;
     for (let r = 0; r < 3; r++) {
+      const rOff = r * 6;
       for (let c = 0; c < 3; c++) {
+        const cOff = c * 6;
         let sum = 0.0;
         for (let k = 0; k < 6; k++) {
-          sum += Q_out[r][k] * (1.0 / Z_out[k]) * Q_out[c][k];
+          sum += Q_OUT_FLAT[rOff + k] * invZOut[k] * Q_OUT_FLAT[cOff + k];
         }
-        M_out[r][c] = sum;
+        mOut[r * 3 + c] = sum;
       }
     }
-    const Minv_out = invertMatrix3x3(M_out);
+    const mOutInv = this.setupMOutInv;
+    if (invertFlat3x3(mOut, mOutInv) !== 0) {
+      return WdfStatusCode.ERR_SINGULAR_MATRIX;
+    }
 
     for (let i = 0; i < 6; i++) {
       for (let j = 0; j < 6; j++) {
         let sum = 0.0;
         for (let r = 0; r < 3; r++) {
+          const qRI = Q_OUT_FLAT[r * 6 + i];
           for (let c = 0; c < 3; c++) {
-            sum += Q_out[r][i] * Minv_out[r][c] * Q_out[c][j] * (1.0 / Z_out[j]);
+            sum += qRI * mOutInv[r * 3 + c] * Q_OUT_FLAT[c * 6 + j] * invZOut[j];
           }
         }
         this.S_out[i * 6 + j] = 2.0 * sum - (i === j ? 1.0 : 0.0);
       }
     }
+
+    return WdfStatusCode.OK;
   }
 
   /**
@@ -1337,6 +1549,30 @@ export class MXRPhase90WDF {
     }
 
     return outVal;
+  }
+
+  /** M4 non-throwing Float64Array block processor (-fno-exceptions ready). */
+  public processBlockF64Checked(input: Float64Array, output: Float64Array): WdfStatusCode {
+    const len = input.length;
+    if (output.length !== len) {
+      return WdfStatusCode.ERR_BUFFER_LENGTH_MISMATCH;
+    }
+    for (let i = 0; i < len; i++) {
+      output[i] = this.processSample(input[i]);
+    }
+    return WdfStatusCode.OK;
+  }
+
+  /** M4 non-throwing Float32Array block processor (-fno-exceptions ready). */
+  public processBlockF32Checked(input: Float32Array, output: Float32Array): WdfStatusCode {
+    const len = input.length;
+    if (output.length !== len) {
+      return WdfStatusCode.ERR_BUFFER_LENGTH_MISMATCH;
+    }
+    for (let i = 0; i < len; i++) {
+      output[i] = this.processSample(input[i]);
+    }
+    return WdfStatusCode.OK;
   }
 
   /** Monomorphic Float64Array block processor (GeaStack M2.13). */

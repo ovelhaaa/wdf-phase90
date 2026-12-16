@@ -10,62 +10,36 @@ import {
   AlertTriangle,
   Sliders,
   Activity,
-  Waves,
   Sparkles,
+  Loader2,
+  Info,
 } from 'lucide-react';
-import { MXRPhase90WDF, WDFPhase90Config } from '../dsp/wdfPhase90';
 import {
   EVALUATION_SIGNALS,
   EvaluationSignalId,
   M2_MUSICAL_PRESETS,
   MusicalPreset,
-  generateEvaluationSignal,
 } from '../dsp/musicalPresets';
 import { decodeWavBuffer } from '../validation/wavCodec';
-import { computeSignalStats } from '../validation/waveformMetrics';
 import {
-  compareSpectra,
-  computeSpectrogram,
-  computeWelchSpectrum,
   SpectrogramData,
   SpectrumData,
 } from '../validation/spectralMetrics';
-import { FullAlignmentResult, runProgressiveAlignment } from '../validation/signalAlignment';
 import {
   AmplitudeHarmonicPoint,
   NotchTrajectorySummary,
   analyzeAmplitudeHarmonics,
   analyzeModulationCycle,
 } from '../validation/modulationMetrics';
+import {
+  ReferenceLabWorkerRequest,
+  ReferenceLabWorkerResponse,
+  WorkerLabModelId,
+  computeReferenceLabComparison,
+} from '../validation/referenceLabWorker';
 
-type LabModelId =
-  | 'dry'
-  | 'paper_reference'
-  | 'paper_reference_raw'
-  | 'paper_reference_mkup12'
-  | 'smooth_musical'
-  | 'vintage_musical'
-  | 'imported_external';
-
+type LabModelId = WorkerLabModelId;
 type VizMode = 'waveform' | 'spectrum' | 'spectrogram' | 'notches' | 'harmonics';
-
-interface RenderedComparison {
-  sampleRate: number;
-  durationSec: number;
-  dry: Float64Array;
-  signalA: Float64Array;
-  signalB: Float64Array;
-  lfoTrace: Float64Array;
-  alignment: FullAlignmentResult;
-  spectrumA: SpectrumData;
-  spectrumB: SpectrumData;
-  spectrogramA: SpectrogramData;
-  spectrogramB: SpectrogramData;
-  rmsEnvA: Float32Array;
-  rmsEnvB: Float32Array;
-  rmsA: number;
-  rmsB: number;
-}
 
 interface AbxTrial {
   trialNumber: number;
@@ -94,18 +68,35 @@ const LAB_MODELS: Array<{
   },
 ];
 
-function computeRmsEnvelope(signal: Float64Array, windowSamples: number = 1024): Float32Array {
-  const step = Math.max(1, Math.floor(windowSamples / 2));
-  const count = Math.max(1, Math.floor((signal.length - windowSamples) / step) + 1);
-  const env = new Float32Array(count);
-  for (let i = 0; i < count; i++) {
-    const start = i * step;
-    const end = Math.min(signal.length, start + windowSamples);
-    let sumSq = 0;
-    for (let k = start; k < end; k++) sumSq += signal[k] * signal[k];
-    env[i] = Math.sqrt(sumSq / Math.max(1, end - start));
+/**
+ * Exact one-sided binomial tail probability P(K >= k | n, p = 0.5).
+ */
+function exactBinomialPValue(correct: number, total: number): number {
+  if (total <= 0) return 1.0;
+  if (correct <= 0) return 1.0;
+  if (correct > total) return 0.0;
+  // Compute sum_{i=correct..total} C(total, i) * 0.5^total in log/ratio form to avoid overflow
+  let probSum = 0.0;
+  const twoPowNegN = Math.pow(0.5, total);
+  let comb = 1.0;
+  for (let i = 0; i <= total; i++) {
+    if (i > 0) {
+      comb = (comb * (total - i + 1)) / i;
+    }
+    if (i >= correct) {
+      probSum += comb * twoPowNegN;
+    }
   }
-  return env;
+  return Math.min(1.0, Math.max(0.0, probSum));
+}
+
+function drawFairBit(): 'A' | 'B' {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return (arr[0] & 1) === 0 ? 'A' : 'B';
+  }
+  return Math.random() < 0.5 ? 'A' : 'B';
 }
 
 interface ReferenceLabViewProps {
@@ -122,9 +113,17 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
   const [biasVoltage, setBiasVoltage] = useState<number>(3.25);
   const [sampleRate, setSampleRate] = useState<number>(48000);
 
-  // Uploaded dry & external reference WAVs
-  const [uploadedDry, setUploadedDry] = useState<{ name: string; samples: Float64Array; sampleRate: number } | null>(null);
-  const [uploadedExtRef, setUploadedExtRef] = useState<{ name: string; samples: Float64Array; sampleRate: number } | null>(null);
+  // Uploaded dry & external reference WAVs (usable on BOTH Input A and Input B)
+  const [uploadedDry, setUploadedDry] = useState<{
+    name: string;
+    samples: Float64Array;
+    sampleRate: number;
+  } | null>(null);
+  const [uploadedExtRef, setUploadedExtRef] = useState<{
+    name: string;
+    samples: Float64Array;
+    sampleRate: number;
+  } | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // Visualization & analysis toggles
@@ -141,17 +140,27 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
   const [monitorVolume, setMonitorVolume] = useState<number>(0.65);
   const [playbackProgress, setPlaybackProgress] = useState<number>(0);
 
-  // Optional Blind ABX state
+  // M3.9 Exploratory Blind ABX state (requires meaningful playback of A, B, and X)
   const [abxEnabled, setAbxEnabled] = useState<boolean>(false);
-  const [hiddenX, setHiddenX] = useState<'A' | 'B'>('A');
+  const [hiddenX, setHiddenX] = useState<'A' | 'B'>(() => drawFairBit());
   const [abxTrials, setAbxTrials] = useState<AbxTrial[]>([]);
+  const [abxResetNotice, setAbxResetNotice] = useState<string | null>(null);
+  const [heardMs, setHeardMs] = useState<{ A: number; B: number; X: number }>({
+    A: 0,
+    B: 0,
+    X: 0,
+  });
 
-  // Rendered comparison & cached modulation/harmonic diagnostics
-  const [comparison, setComparison] = useState<RenderedComparison | null>(null);
+  // Worker-computed comparison & lazy diagnostics
+  const [comparison, setComparison] = useState<ReferenceLabWorkerResponse | null>(null);
+  const [isComputing, setIsComputing] = useState<boolean>(false);
+  const [workerModeLabel, setWorkerModeLabel] = useState<'worker' | 'inline'>('worker');
   const [notchSummary, setNotchSummary] = useState<NotchTrajectorySummary | null>(null);
   const [harmonicsData, setHarmonicsData] = useState<AmplitudeHarmonicPoint[] | null>(null);
 
-  // Web Audio offline-rendered synchronized loop nodes
+  // Refs for Web Worker & synchronized AudioContext playback
+  const workerRef = useRef<Worker | null>(null);
+  const latestReqIdRef = useRef<number>(0);
   const labCtxRef = useRef<AudioContext | null>(null);
   const srcARef = useRef<AudioBufferSourceNode | null>(null);
   const srcBRef = useRef<AudioBufferSourceNode | null>(null);
@@ -161,83 +170,6 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
   const playStartTimeRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  const renderModelSignal = (
-    modelId: LabModelId,
-    dry: Float64Array,
-    fs: number,
-    lfoOut?: Float64Array
-  ): Float64Array => {
-    if (modelId === 'dry') {
-      const copy = new Float64Array(dry.length);
-      copy.set(dry);
-      return copy;
-    }
-    if (modelId === 'imported_external' && uploadedExtRef) {
-      return uploadedExtRef.samples;
-    }
-
-    const cfg: WDFPhase90Config =
-      modelId === 'paper_reference_raw'
-        ? {
-            profile: 'paper_reference',
-            jfetModel: 'paper_reference',
-            outputGainMode: 'raw',
-            speedHz,
-            lfoOffset: biasVoltage,
-            sampleRate: fs,
-            diagnosticsEnabled: Boolean(lfoOut),
-          }
-        : modelId === 'paper_reference_mkup12'
-        ? {
-            profile: 'paper_reference',
-            jfetModel: 'paper_reference',
-            outputGainMode: 'authors_mkup12',
-            speedHz,
-            lfoOffset: biasVoltage,
-            sampleRate: fs,
-            diagnosticsEnabled: Boolean(lfoOut),
-          }
-        : modelId === 'smooth_musical'
-        ? {
-            profile: 'paper_reference',
-            jfetModel: 'smooth_musical',
-            outputGainMode: 'stage3_analytical',
-            speedHz,
-            lfoOffset: biasVoltage,
-            sampleRate: fs,
-            diagnosticsEnabled: Boolean(lfoOut),
-          }
-        : modelId === 'vintage_musical'
-        ? {
-            profile: 'vintage_musical',
-            speedHz,
-            lfoOffset: biasVoltage,
-            sampleRate: fs,
-            diagnosticsEnabled: Boolean(lfoOut),
-          }
-        : {
-            profile: 'paper_reference',
-            jfetModel: 'paper_reference',
-            outputGainMode: 'stage3_analytical',
-            speedHz,
-            lfoOffset: biasVoltage,
-            sampleRate: fs,
-            diagnosticsEnabled: Boolean(lfoOut),
-          };
-
-    const wdf = new MXRPhase90WDF(cfg);
-    const out = new Float64Array(dry.length);
-    if (lfoOut) {
-      for (let i = 0; i < dry.length; i++) {
-        out[i] = wdf.processSample(dry[i]);
-        lfoOut[i] = wdf.lastDiagnostics.vLfo;
-      }
-    } else {
-      wdf.processBlockF64(dry, out);
-    }
-    return out;
-  };
 
   const stopPlayback = () => {
     if (rafRef.current !== null) {
@@ -258,73 +190,102 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     setPlaybackProgress(0);
   };
 
-  // Run offline comparison whenever inputs change
-  const recomputeComparison = () => {
-    stopPlayback();
-    const activeFs = uploadedDry ? uploadedDry.sampleRate : sampleRate;
-    const dry = uploadedDry
-      ? uploadedDry.samples.subarray(0, Math.min(uploadedDry.samples.length, activeFs * 6))
-      : generateEvaluationSignal(signalId, activeFs, 2.5);
-
-    const effModelA: LabModelId =
-      modelA === 'imported_external' && !uploadedExtRef ? 'paper_reference' : modelA;
-    const effModelB: LabModelId =
-      modelB === 'imported_external' && !uploadedExtRef ? 'smooth_musical' : modelB;
-
-    const lfoTrace = new Float64Array(dry.length);
-    const sigA = renderModelSignal(effModelA, dry, activeFs, lfoTrace);
-    const sigB = renderModelSignal(effModelB, dry, activeFs);
-
-    const refFs =
-      effModelB === 'imported_external' && uploadedExtRef ? uploadedExtRef.sampleRate : activeFs;
-
-    const alignment = runProgressiveAlignment(sigA, sigB, {
-      sampleRate: activeFs,
-      referenceSampleRate: refFs,
-      skipInitialSamples: Math.min(Math.round(activeFs * 0.05), Math.floor(dry.length * 0.1)),
-      maxLagSamples: 128,
-    });
-
-    const statsA = computeSignalStats(sigA);
-    const statsB = computeSignalStats(alignment.alignedReference);
-    const specA = computeWelchSpectrum(
-      useAlignedView ? alignment.alignedCandidate : sigA,
-      activeFs,
-      2048,
-      1024
-    );
-    const specB = computeWelchSpectrum(
-      useAlignedView ? alignment.alignedReference : sigB,
-      activeFs,
-      2048,
-      1024
-    );
-    const stftA = computeSpectrogram(alignment.alignedCandidate, activeFs, 1024, 512, 10000);
-    const stftB = computeSpectrogram(alignment.alignedReference, activeFs, 1024, 512, 10000);
-
-    setComparison({
-      sampleRate: activeFs,
-      durationSec: alignment.alignedCandidate.length / activeFs,
-      dry,
-      signalA: sigA,
-      signalB: sigB,
-      lfoTrace,
-      alignment,
-      spectrumA: specA,
-      spectrumB: specB,
-      spectrogramA: stftA,
-      spectrogramB: stftB,
-      rmsEnvA: computeRmsEnvelope(alignment.alignedCandidate, 1024),
-      rmsEnvB: computeRmsEnvelope(alignment.alignedReference, 1024),
-      rmsA: statsA.rms,
-      rmsB: statsB.rms,
-    });
-  };
-
+  // Initialize dedicated Web Worker once for off-main-thread computation (M3.9)
   useEffect(() => {
-    recomputeComparison();
-    return () => stopPlayback();
+    let worker: Worker | null = null;
+    if (typeof Worker !== 'undefined') {
+      try {
+        worker = new Worker(new URL('../validation/referenceLabWorker.ts', import.meta.url), {
+          type: 'module',
+        });
+        worker.onmessage = (event: MessageEvent<ReferenceLabWorkerResponse>) => {
+          const data = event.data;
+          if (data.requestId === latestReqIdRef.current) {
+            setComparison(data);
+            setIsComputing(false);
+          }
+        };
+        worker.onerror = () => {
+          setWorkerModeLabel('inline');
+          setIsComputing(false);
+        };
+        workerRef.current = worker;
+        setWorkerModeLabel('worker');
+      } catch {
+        workerRef.current = null;
+        setWorkerModeLabel('inline');
+      }
+    } else {
+      setWorkerModeLabel('inline');
+    }
+
+    return () => {
+      stopPlayback();
+      worker?.terminate();
+      workerRef.current = null;
+    };
+  }, []);
+
+  // Dispatch offline comparison whenever inputs change
+  useEffect(() => {
+    stopPlayback();
+    const requestId = ++latestReqIdRef.current;
+    const req: ReferenceLabWorkerRequest = {
+      requestId,
+      signalId,
+      modelA,
+      modelB,
+      speedHz,
+      biasVoltage,
+      sampleRate,
+      uploadedDry,
+      uploadedExtRef,
+    };
+
+    if (workerRef.current) {
+      setIsComputing(true);
+      workerRef.current.postMessage(req);
+    } else {
+      setIsComputing(true);
+      const result = computeReferenceLabComparison(req);
+      if (latestReqIdRef.current === requestId) {
+        setComparison(result);
+        setIsComputing(false);
+      }
+    }
   }, [signalId, modelA, modelB, speedHz, biasVoltage, sampleRate, uploadedDry, uploadedExtRef]);
+
+  // M3.9: Auto-invalidate / reset active ABX session whenever comparison signals,
+  // alignment mode, RMS matching, or model configurations change!
+  const abxConfigSignature = `${signalId}|${modelA}|${modelB}|${speedHz}|${biasVoltage}|${sampleRate}|${uploadedDry?.name ?? ''}|${uploadedExtRef?.name ?? ''}|${useAlignedView}|${matchRmsLevel}`;
+  const prevAbxSigRef = useRef<string>(abxConfigSignature);
+  useEffect(() => {
+    if (prevAbxSigRef.current !== abxConfigSignature) {
+      prevAbxSigRef.current = abxConfigSignature;
+      if (abxTrials.length > 0 || heardMs.A > 0 || heardMs.B > 0 || heardMs.X > 0) {
+        setAbxTrials([]);
+        setHeardMs({ A: 0, B: 0, X: 0 });
+        setHiddenX(drawFairBit());
+        if (abxEnabled) {
+          setAbxResetNotice(
+            'ABX session was automatically reset because the compared signals, alignment mode, RMS matching, or model settings changed.'
+          );
+        }
+      }
+    }
+  }, [abxConfigSignature, abxEnabled, abxTrials.length, heardMs.A, heardMs.B, heardMs.X]);
+
+  // Track meaningful listening duration on A, B, and X while audio is actively playing (M3.9)
+  useEffect(() => {
+    if (!abxEnabled || !isPlaying) return;
+    const interval = window.setInterval(() => {
+      setHeardMs((prev) => ({
+        ...prev,
+        [activeMonitor]: Math.min(2000, prev[activeMonitor] + 100),
+      }));
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [abxEnabled, isPlaying, activeMonitor]);
 
   // Lazy-compute Notch Trajectory & Amplitude Harmonics when those views are selected
   useEffect(() => {
@@ -336,14 +297,48 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         )
       );
     } else if (vizMode === 'harmonics' && !harmonicsData) {
-      setHarmonicsData(analyzeAmplitudeHarmonics([0.05, 0.15, 0.25, 0.5, 1.0], 48000, 1000, 0.325));
+      setHarmonicsData(
+        analyzeAmplitudeHarmonics([0.05, 0.15, 0.25, 0.5, 1.0], 48000, 1000, 0.325)
+      );
     }
   }, [vizMode, sampleRate, speedHz, biasVoltage]);
 
-  // Apply click-free A/B/X crossfade gain whenever monitor selection or level matching changes
+  // M3.9: Compute RMS-matching gain strictly from the EXACT buffers selected for playback
+  // (Raw A/B when useAlignedView=false; Aligned A/B when useAlignedView=true).
+  const activeRmsInfo = useMemo(() => {
+    if (!comparison) {
+      return {
+        rmsA: 0,
+        rmsB: 0,
+        rmsMatchScalar: 1.0,
+        rmsMatchGainDb: 0.0,
+        alignmentGainDb: 0.0,
+      };
+    }
+    const rmsA = useAlignedView ? comparison.rmsAlignedA : comparison.rmsRawA;
+    const rmsB = useAlignedView ? comparison.rmsAlignedB : comparison.rmsRawB;
+    const rawRatio = rmsA > 1e-6 && rmsB > 1e-6 ? rmsA / rmsB : 1.0;
+    const clampedRatio = Math.min(4.0, Math.max(0.25, rawRatio));
+    const effectiveRatio = matchRmsLevel ? clampedRatio : 1.0;
+    return {
+      rmsA,
+      rmsB,
+      rmsMatchScalar: effectiveRatio,
+      rmsMatchGainDb: 20 * Math.log10(Math.max(1e-6, effectiveRatio)),
+      alignmentGainDb: useAlignedView ? comparison.alignment.estimatedGainDb : 0.0,
+    };
+  }, [comparison, useAlignedView, matchRmsLevel]);
+
+  // Restart playback cleanly if useAlignedView toggles while playing so buffers match selection
+  useEffect(() => {
+    if (isPlaying) {
+      stopPlayback();
+    }
+  }, [useAlignedView]);
+
   const updateMonitorGains = (
     target: 'A' | 'B' | 'X',
-    matchRms: boolean,
+    rmsScalar: number,
     vol: number,
     xAssign: 'A' | 'B'
   ) => {
@@ -351,23 +346,18 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     const gA = gainARef.current;
     const gB = gainBRef.current;
     const gM = masterGainRef.current;
-    if (!ctx || !gA || !gB || !gM || !comparison) return;
+    if (!ctx || !gA || !gB || !gM) return;
 
     const effective = target === 'X' ? xAssign : target;
-    const rmsRatio =
-      matchRms && comparison.rmsA > 1e-6 && comparison.rmsB > 1e-6
-        ? Math.min(4.0, Math.max(0.25, comparison.rmsA / comparison.rmsB))
-        : 1.0;
-
     const now = ctx.currentTime;
     gA.gain.setTargetAtTime(effective === 'A' ? 1.0 : 0.0, now, 0.015);
-    gB.gain.setTargetAtTime(effective === 'B' ? rmsRatio : 0.0, now, 0.015);
+    gB.gain.setTargetAtTime(effective === 'B' ? rmsScalar : 0.0, now, 0.015);
     gM.gain.setTargetAtTime(vol, now, 0.02);
   };
 
   useEffect(() => {
-    updateMonitorGains(activeMonitor, matchRmsLevel, monitorVolume, hiddenX);
-  }, [activeMonitor, matchRmsLevel, monitorVolume, hiddenX]);
+    updateMonitorGains(activeMonitor, activeRmsInfo.rmsMatchScalar, monitorVolume, hiddenX);
+  }, [activeMonitor, activeRmsInfo.rmsMatchScalar, monitorVolume, hiddenX]);
 
   const startPlayback = async () => {
     if (!comparison) return;
@@ -382,13 +372,15 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     const ctx = labCtxRef.current;
     if (ctx.state === 'suspended') await ctx.resume();
 
-    const bufA = ctx.createBuffer(1, comparison.alignment.alignedCandidate.length, comparison.sampleRate);
-    const bufB = ctx.createBuffer(1, comparison.alignment.alignedReference.length, comparison.sampleRate);
-    const chA = bufA.getChannelData(0);
-    const chB = bufB.getChannelData(0);
     const srcArrA = useAlignedView ? comparison.alignment.alignedCandidate : comparison.signalA;
     const srcArrB = useAlignedView ? comparison.alignment.alignedReference : comparison.signalB;
-    const len = Math.min(chA.length, srcArrA.length, srcArrB.length);
+    const len = Math.min(srcArrA.length, srcArrB.length);
+    if (len === 0) return;
+
+    const bufA = ctx.createBuffer(1, len, comparison.sampleRate);
+    const bufB = ctx.createBuffer(1, len, comparison.sampleRate);
+    const chA = bufA.getChannelData(0);
+    const chB = bufB.getChannelData(0);
     for (let i = 0; i < len; i++) {
       chA[i] = srcArrA[i];
       chB[i] = srcArrB[i];
@@ -417,18 +409,19 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     gainBRef.current = gB;
     masterGainRef.current = gM;
 
-    updateMonitorGains(activeMonitor, matchRmsLevel, monitorVolume, hiddenX);
+    updateMonitorGains(activeMonitor, activeRmsInfo.rmsMatchScalar, monitorVolume, hiddenX);
 
     const startTime = ctx.currentTime + 0.02;
     playStartTimeRef.current = startTime;
+    const playbackDurationSec = len / comparison.sampleRate;
     srcA.start(startTime);
     srcB.start(startTime);
     setIsPlaying(true);
 
     const tick = () => {
-      if (!labCtxRef.current || !comparison) return;
+      if (!labCtxRef.current) return;
       const elapsed = Math.max(0, labCtxRef.current.currentTime - playStartTimeRef.current);
-      setPlaybackProgress((elapsed % comparison.durationSec) / comparison.durationSec);
+      setPlaybackProgress((elapsed % playbackDurationSec) / playbackDurationSec);
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
@@ -443,7 +436,9 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         setUploadedDry({ name: file.name, samples: wav.mono, sampleRate: wav.sampleRate });
       } else {
         setUploadedExtRef({ name: file.name, samples: wav.mono, sampleRate: wav.sampleRate });
-        setModelB('imported_external');
+        if (modelA !== 'imported_external' && modelB !== 'imported_external') {
+          setModelB('imported_external');
+        }
       }
     } catch (err) {
       setUploadError(
@@ -452,11 +447,18 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     }
   };
 
+  const MIN_LISTEN_MS = 400;
+  const canSubmitAbxVote =
+    heardMs.A >= MIN_LISTEN_MS && heardMs.B >= MIN_LISTEN_MS && heardMs.X >= MIN_LISTEN_MS;
+
   const nextAbxRound = () => {
-    setHiddenX(Math.random() < 0.5 ? 'A' : 'B');
+    setHiddenX(drawFairBit());
+    setHeardMs({ A: 0, B: 0, X: 0 });
   };
 
   const submitAbxVote = (guess: 'A' | 'B') => {
+    if (!canSubmitAbxVote) return;
+    setAbxResetNotice(null);
     const correct = guess === hiddenX;
     setAbxTrials((prev) => [
       ...prev,
@@ -469,8 +471,12 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     () => abxTrials.filter((t) => t.correct).length,
     [abxTrials]
   );
+  const abxPValue = useMemo(
+    () => exactBinomialPValue(abxCorrectCount, abxTrials.length),
+    [abxCorrectCount, abxTrials.length]
+  );
 
-  // Canvas Renderer for all 5 Difference Visualizations (M2.11)
+  // Canvas Renderer for all 5 Difference Visualizations
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -482,7 +488,6 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle background grid
     ctx.strokeStyle = '#1f2937';
     ctx.lineWidth = 1;
     for (let i = 1; i < 6; i++) {
@@ -531,11 +536,9 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         ctx.stroke();
       };
 
-      // Upper 62%: Model A (amber) & Model B (cyan)
       drawTrace(arrB, '#22d3ee', h * 0.31, h * 0.25);
       drawTrace(arrA, '#f59e0b', h * 0.31, h * 0.25);
 
-      // Lower 35%: Residual (A - B) in rose
       ctx.strokeStyle = '#3f3f46';
       ctx.beginPath();
       ctx.moveTo(0, h * 0.64);
@@ -545,7 +548,11 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
 
       ctx.fillStyle = '#e4e4e7';
       ctx.font = '11px monospace';
-      ctx.fillText('Model A (Amber) vs Model B (Cyan)', 10, 16);
+      ctx.fillText(
+        `Model A (Amber) vs Model B (Cyan) [${useAlignedView ? 'ALIGNED' : 'RAW'}]`,
+        10,
+        16
+      );
       ctx.fillStyle = '#fb7185';
       ctx.fillText('Residual (A - B)', 10, h * 0.64 + 14);
       ctx.fillStyle = '#a1a1aa';
@@ -555,14 +562,18 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         16
       );
     } else if (vizMode === 'spectrum' && comparison) {
-      const sA = comparison.spectrumA;
-      const sB = comparison.spectrumB;
+      const sA = useAlignedView ? comparison.spectrumAlignedA : comparison.spectrumRawA;
+      const sB = useAlignedView ? comparison.spectrumAlignedB : comparison.spectrumRawB;
       const fMin = 40;
       const fMax = Math.min(18000, comparison.sampleRate * 0.48);
 
       const xForFreq = (f: number) => {
         if (logFreqScale) {
-          return ((Math.log10(Math.max(fMin, f)) - Math.log10(fMin)) / (Math.log10(fMax) - Math.log10(fMin))) * w;
+          return (
+            ((Math.log10(Math.max(fMin, f)) - Math.log10(fMin)) /
+              (Math.log10(fMax) - Math.log10(fMin))) *
+            w
+          );
         }
         return ((f - fMin) / (fMax - fMin)) * w;
       };
@@ -592,7 +603,6 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
       drawSpec(sB, '#22d3ee');
       drawSpec(sA, '#f59e0b');
 
-      // Bottom band: Spectral difference |A - B| in dB
       ctx.strokeStyle = '#3f3f46';
       ctx.beginPath();
       ctx.moveTo(0, h * 0.74);
@@ -618,7 +628,11 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
 
       ctx.fillStyle = '#e4e4e7';
       ctx.font = '11px monospace';
-      ctx.fillText(`Spectrum (${logFreqScale ? 'Log' : 'Linear'}): A (Amber) vs B (Cyan)`, 10, 14);
+      ctx.fillText(
+        `Spectrum (${logFreqScale ? 'Log' : 'Linear'}, ${useAlignedView ? 'Aligned' : 'Raw'}): A (Amber) vs B (Cyan)`,
+        10,
+        14
+      );
       ctx.fillStyle = '#fb7185';
       ctx.fillText('|A - B| Spectral Diff (0..40 dB)', 10, h * 0.74 + 13);
     } else if (vizMode === 'spectrogram' && comparison) {
@@ -636,7 +650,12 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
             const g = Math.round(Math.pow(norm, 1.8) * 180);
             const bl = Math.round((1 - norm) * 90 + norm * 40);
             ctx.fillStyle = `rgb(${r},${g},${bl})`;
-            ctx.fillRect(t * cellW, yTop + bandH - (b + 2) * cellH, Math.ceil(cellW), Math.ceil(cellH * 2));
+            ctx.fillRect(
+              t * cellW,
+              yTop + bandH - (b + 2) * cellH,
+              Math.ceil(cellW),
+              Math.ceil(cellH * 2)
+            );
           }
         }
         ctx.fillStyle = 'rgba(9,9,11,0.75)';
@@ -653,7 +672,11 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
       const fMin = 100;
       const fMax = 10000;
       const yFreq = (f: number) =>
-        h - 24 - ((Math.log10(Math.max(fMin, Math.min(fMax, f))) - Math.log10(fMin)) / (Math.log10(fMax) - Math.log10(fMin))) * (h - 48);
+        h -
+        24 -
+        ((Math.log10(Math.max(fMin, Math.min(fMax, f))) - Math.log10(fMin)) /
+          (Math.log10(fMax) - Math.log10(fMin))) *
+          (h - 48);
 
       const drawNotchCurve = (
         getter: (p: (typeof pts)[number]) => number | null,
@@ -684,7 +707,6 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
       drawNotchCurve((p) => p.measuredNotch1Hz, '#f59e0b');
       drawNotchCurve((p) => p.measuredNotch2Hz, '#22d3ee');
 
-      // LFO voltage overlay (bottom strip)
       ctx.strokeStyle = '#a855f7';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
@@ -699,7 +721,7 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
       ctx.fillStyle = '#e4e4e7';
       ctx.font = '11px monospace';
       ctx.fillText(
-        `Notch 1 (${notchSummary.notch1.minFreqHz.toFixed(0)}–${notchSummary.notch1.maxFreqHz.toFixed(0)} Hz) & Notch 2 (${notchSummary.notch2.minFreqHz.toFixed(0)}–${notchSummary.notch2.maxFreqHz.toFixed(0)} Hz) vs Analytical (dashed) + LFO (purple)`,
+        `Notch 1 (${notchSummary.notch1.minFreqHz.toFixed(0)}–${notchSummary.notch1.maxFreqHz.toFixed(0)} Hz) & Notch 2 (${notchSummary.notch2.minFreqHz.toFixed(0)}–${notchSummary.notch2.maxFreqHz.toFixed(0)} Hz) vs Analytical (dashed)`,
         10,
         15
       );
@@ -757,17 +779,23 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         <div>
           <h2 className="text-sm font-bold text-white flex items-center gap-2">
             <Sliders className="w-4 h-4 text-amber-400" />
-            <span>Reference Listening Lab & Difference Visualizer (M2)</span>
+            <span>Reference Listening Lab & Difference Visualizer (M3)</span>
+            {isComputing && (
+              <span className="inline-flex items-center gap-1 text-[10px] text-amber-300 font-normal">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Rendering off-thread...
+              </span>
+            )}
           </h2>
           <p className="text-[11px] text-zinc-400 font-sans">
-            Offline sample-accurate rendering for synchronized A/B/X listening, 4-stage progressive alignment, and residual/spectral analysis.
+            Off-thread Float64 rendering for synchronized A/B/X listening, exact active-buffer RMS matching, symmetric external WAV validation, and progressive alignment.
           </p>
         </div>
 
-        {/* External Reference Availability Badges */}
         <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
           <span className="px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
-            TS WDF: READY
+            ENGINE: {workerModeLabel === 'worker' ? 'WEB WORKER' : 'INLINE'}
+            {comparison ? ` (${comparison.computeTimeMs.toFixed(0)} ms)` : ''}
           </span>
           <span
             className={`px-2 py-0.5 rounded border ${
@@ -776,12 +804,12 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
                 : 'bg-zinc-800 text-zinc-400 border-zinc-700'
             }`}
           >
-            EXT WAV (DAFx24/LTspice/Faust): {uploadedExtRef ? uploadedExtRef.name : 'NOT IMPORTED'}
+            EXT WAV: {uploadedExtRef ? `${uploadedExtRef.name} (${uploadedExtRef.sampleRate} Hz)` : 'NOT IMPORTED'}
           </span>
         </div>
       </div>
 
-      {/* Controls Row: Source, Model A, Model B, Rate/Bias */}
+      {/* Controls Row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-zinc-950/80 border border-zinc-800 rounded-xl p-2.5 space-y-1.5">
           <label className="text-[10px] text-zinc-400 uppercase block">1. Evaluation Signal</label>
@@ -801,7 +829,9 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
           </select>
           <label className="flex items-center justify-center gap-1.5 cursor-pointer bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg py-1 text-[10px] text-zinc-300">
             <Upload className="w-3 h-3 text-amber-400" />
-            <span>{uploadedDry ? `Dry: ${uploadedDry.name}` : 'Import Dry WAV'}</span>
+            <span>
+              {uploadedDry ? `Dry: ${uploadedDry.name} (${uploadedDry.sampleRate}Hz)` : 'Import Dry WAV'}
+            </span>
             <input
               type="file"
               accept=".wav,audio/wav"
@@ -825,7 +855,7 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
             ))}
           </select>
           <div className="text-[10px] text-zinc-500">
-            Rendered offline at {sampleRate} Hz (Float64)
+            Active Fs: {comparison?.sampleRate ?? sampleRate} Hz (Float64)
           </div>
         </div>
 
@@ -844,7 +874,7 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
           </select>
           <label className="flex items-center justify-center gap-1.5 cursor-pointer bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 rounded-lg py-1 text-[10px] text-cyan-300">
             <Upload className="w-3 h-3" />
-            <span>Import External Ref WAV</span>
+            <span>Import External Ref WAV (A or B)</span>
             <input
               type="file"
               accept=".wav,audio/wav"
@@ -884,6 +914,18 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         </div>
       </div>
 
+      {/* Explicit Resampling & Duration Transformation Warnings (M3.9) */}
+      {comparison && comparison.warnings.length > 0 && (
+        <div className="bg-amber-950/40 border border-amber-500/30 text-amber-200 px-3 py-2 rounded-lg text-[11px] space-y-1">
+          {comparison.warnings.map((w, idx) => (
+            <div key={idx} className="flex items-start gap-2">
+              <Info className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+              <span>{w}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {uploadError && (
         <div className="bg-rose-950/60 border border-rose-500/40 text-rose-200 px-3 py-2 rounded-lg text-[11px] flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -892,131 +934,172 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
       )}
 
       {/* Synchronized Offline A/B/X Transport Bar */}
-      <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <button
-            onClick={isPlaying ? stopPlayback : startPlayback}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs ${
-              isPlaying
-                ? 'bg-rose-500 text-white'
-                : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
-            }`}
-          >
-            {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            <span>{isPlaying ? 'STOP' : 'PLAY SYNC LOOP'}</span>
-          </button>
+      <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={isPlaying ? stopPlayback : startPlayback}
+              disabled={!comparison || isComputing}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs disabled:opacity-50 ${
+                isPlaying
+                  ? 'bg-rose-500 text-white'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
+              }`}
+            >
+              {isPlaying ? <Square className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{isPlaying ? 'STOP' : 'PLAY SYNC LOOP'}</span>
+            </button>
 
-          <div className="flex items-center bg-zinc-900 border border-zinc-700 rounded-lg p-0.5">
-            {(['A', 'B'] as const).map((slot) => (
-              <button
-                key={slot}
-                onClick={() => setActiveMonitor(slot)}
-                className={`px-3 py-1 rounded-md font-bold transition-all ${
-                  activeMonitor === slot
-                    ? slot === 'A'
-                      ? 'bg-amber-500 text-zinc-950'
-                      : 'bg-cyan-400 text-zinc-950'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Listen {slot}
-              </button>
-            ))}
-            {abxEnabled && (
-              <button
-                onClick={() => setActiveMonitor('X')}
-                className={`px-3 py-1 rounded-md font-bold transition-all ${
-                  activeMonitor === 'X'
-                    ? 'bg-purple-500 text-white'
-                    : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                Listen X
-              </button>
-            )}
+            <div className="flex items-center bg-zinc-900 border border-zinc-700 rounded-lg p-0.5">
+              {(['A', 'B'] as const).map((slot) => (
+                <button
+                  key={slot}
+                  onClick={() => setActiveMonitor(slot)}
+                  className={`px-3 py-1 rounded-md font-bold transition-all ${
+                    activeMonitor === slot
+                      ? slot === 'A'
+                        ? 'bg-amber-500 text-zinc-950'
+                        : 'bg-cyan-400 text-zinc-950'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Listen {slot}
+                </button>
+              ))}
+              {abxEnabled && (
+                <button
+                  onClick={() => setActiveMonitor('X')}
+                  className={`px-3 py-1 rounded-md font-bold transition-all ${
+                    activeMonitor === 'X'
+                      ? 'bg-purple-500 text-white'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Listen X
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Playback Timeline Progress */}
+          <div className="flex-1 min-w-[120px] flex items-center gap-2">
+            <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-amber-400 transition-all duration-75"
+                style={{ width: `${Math.round(playbackProgress * 100)}%` }}
+              />
+            </div>
+            <span className="text-[10px] text-zinc-400 w-12 text-right">
+              {comparison ? `${(playbackProgress * comparison.durationSec).toFixed(1)}s` : '0.0s'}
+            </span>
+          </div>
+
+          {/* Level Match, Volume & ABX Toggle */}
+          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+            <label className="flex items-center gap-1.5 text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={matchRmsLevel}
+                onChange={(e) => setMatchRmsLevel(e.target.checked)}
+                className="accent-amber-500"
+              />
+              <span>RMS Match</span>
+            </label>
+
+            <div className="flex items-center gap-1.5">
+              <Volume2 className="w-3.5 h-3.5 text-zinc-400" />
+              <input
+                type="range"
+                min={0.05}
+                max={1.0}
+                step={0.05}
+                value={monitorVolume}
+                onChange={(e) => setMonitorVolume(parseFloat(e.target.value))}
+                className="w-16 accent-amber-500 h-1.5"
+              />
+            </div>
+
+            <button
+              onClick={() => {
+                const next = !abxEnabled;
+                setAbxEnabled(next);
+                setAbxResetNotice(null);
+                if (next) nextAbxRound();
+                else if (activeMonitor === 'X') setActiveMonitor('A');
+              }}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-bold ${
+                abxEnabled
+                  ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                  : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
+              }`}
+            >
+              <Shuffle className="w-3 h-3" />
+              <span>Blind ABX</span>
+            </button>
           </div>
         </div>
 
-        {/* Playback Timeline Progress */}
-        <div className="flex-1 min-w-[120px] flex items-center gap-2">
-          <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-amber-400 transition-all duration-75"
-              style={{ width: `${Math.round(playbackProgress * 100)}%` }}
-            />
+        {/* M3.9 Transparent Gain Reporting Strip (no hidden double-compensation) */}
+        {comparison && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-zinc-800/80 text-[10px] text-zinc-400">
+            <span>
+              Playback Buffers: <strong className="text-zinc-200">{useAlignedView ? 'Aligned' : 'Raw Unaligned'}</strong> ·
+              RMS(A)={activeRmsInfo.rmsA.toFixed(4)} · RMS(B)={activeRmsInfo.rmsB.toFixed(4)}
+            </span>
+            <span>
+              Alignment Gain: <strong className="text-zinc-200">{activeRmsInfo.alignmentGainDb >= 0 ? '+' : ''}{activeRmsInfo.alignmentGainDb.toFixed(2)} dB</strong> ·
+              Playback RMS-Match Gain (on B):{' '}
+              <strong className="text-amber-300">
+                {matchRmsLevel
+                  ? `${activeRmsInfo.rmsMatchGainDb >= 0 ? '+' : ''}${activeRmsInfo.rmsMatchGainDb.toFixed(2)} dB`
+                  : '0.00 dB (OFF)'}
+              </strong>
+            </span>
           </div>
-          <span className="text-[10px] text-zinc-400 w-12 text-right">
-            {comparison ? `${(playbackProgress * comparison.durationSec).toFixed(1)}s` : '0.0s'}
-          </span>
-        </div>
-
-        {/* Level Match, Volume & ABX Toggle */}
-        <div className="flex flex-wrap items-center gap-3 text-[11px]">
-          <label className="flex items-center gap-1.5 text-zinc-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={matchRmsLevel}
-              onChange={(e) => setMatchRmsLevel(e.target.checked)}
-              className="accent-amber-500"
-            />
-            <span>RMS Match</span>
-          </label>
-
-          <div className="flex items-center gap-1.5">
-            <Volume2 className="w-3.5 h-3.5 text-zinc-400" />
-            <input
-              type="range"
-              min={0.05}
-              max={1.0}
-              step={0.05}
-              value={monitorVolume}
-              onChange={(e) => setMonitorVolume(parseFloat(e.target.value))}
-              className="w-16 accent-amber-500 h-1.5"
-            />
-          </div>
-
-          <button
-            onClick={() => {
-              const next = !abxEnabled;
-              setAbxEnabled(next);
-              if (next) nextAbxRound();
-              else if (activeMonitor === 'X') setActiveMonitor('A');
-            }}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[10px] font-bold ${
-              abxEnabled
-                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
-                : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
-            }`}
-          >
-            <Shuffle className="w-3 h-3" />
-            <span>Blind ABX</span>
-          </button>
-        </div>
+        )}
       </div>
 
-      {/* Optional Blind ABX Trial Panel */}
+      {/* M3.9 Exploratory Blind ABX Trial Panel */}
       {abxEnabled && (
         <div className="bg-purple-950/20 border border-purple-500/30 rounded-xl p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-[11px] text-purple-200 font-bold">
-              Exploratory Blind ABX Session — Score: {abxCorrectCount} / {abxTrials.length}
+              Exploratory Blind ABX — Score: {abxCorrectCount} / {abxTrials.length}
+              {abxTrials.length > 0 && (
+                <span className="ml-2 font-normal text-purple-300">
+                  (one-sided binomial p = {abxPValue < 0.0001 ? '<0.0001' : abxPValue.toFixed(4)})
+                </span>
+              )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 onClick={() => submitAbxVote('A')}
-                className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-bold"
+                disabled={!canSubmitAbxVote}
+                title={
+                  canSubmitAbxVote
+                    ? 'Submit guess: hidden X is Model A'
+                    : 'Listen to A, B, and X during playback (>= 0.4 s each) before voting'
+                }
+                className="px-2.5 py-1 rounded bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed border border-amber-500/40 text-amber-200 text-[11px] font-bold"
               >
                 Vote: X = A
               </button>
               <button
                 onClick={() => submitAbxVote('B')}
-                className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-200 text-[11px] font-bold"
+                disabled={!canSubmitAbxVote}
+                title={
+                  canSubmitAbxVote
+                    ? 'Submit guess: hidden X is Model B'
+                    : 'Listen to A, B, and X during playback (>= 0.4 s each) before voting'
+                }
+                className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 disabled:opacity-40 disabled:cursor-not-allowed border border-cyan-500/40 text-cyan-200 text-[11px] font-bold"
               >
                 Vote: X = B
               </button>
               <button
                 onClick={() => {
                   setAbxTrials([]);
+                  setAbxResetNotice(null);
                   nextAbxRound();
                 }}
                 className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] flex items-center gap-1"
@@ -1025,8 +1108,34 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
               </button>
             </div>
           </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-[10px]">
+            <span className="text-zinc-400">Trial listening gate (&ge;0.4s each while playing):</span>
+            {(['A', 'B', 'X'] as const).map((slot) => {
+              const ok = heardMs[slot] >= MIN_LISTEN_MS;
+              return (
+                <span
+                  key={slot}
+                  className={`px-1.5 py-0.5 rounded border ${
+                    ok
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-700'
+                  }`}
+                >
+                  {slot}: {ok ? 'HEARD' : `${(heardMs[slot] / 1000).toFixed(1)}s`}
+                </span>
+              );
+            })}
+          </div>
+
+          {abxResetNotice && (
+            <div className="text-[10px] text-amber-300 bg-amber-950/40 border border-amber-500/30 rounded px-2 py-1">
+              {abxResetNotice}
+            </div>
+          )}
+
           <p className="text-[10px] text-zinc-400 font-sans">
-            Note: Exploratory human listening tool only. Small trial counts (&lt;16 trials) do NOT establish statistical significance for perceptual transparency.
+            Disclaimer: Exploratory listening tool only. A small or non-significant A/B/X session (e.g. p &ge; 0.05 or &lt;16 independent trials) does NOT prove perceptual transparency or equivalence.
           </p>
         </div>
       )}
@@ -1115,7 +1224,7 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
         className="w-full h-60 rounded-xl border border-zinc-800 bg-zinc-950"
       />
 
-      {/* Progressive 4-Stage Quantitative Alignment Table (M2.3 & M2.4) */}
+      {/* Progressive 4-Stage Quantitative Alignment Table */}
       {comparison && (
         <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1156,8 +1265,12 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
                     <td className="py-1 px-2 text-right">{st.waveform.mse.toExponential(2)}</td>
                     <td className="py-1 px-2 text-right">{st.waveform.nrmsePercent.toFixed(2)}%</td>
                     <td className="py-1 px-2 text-right">{st.waveform.snrDb.toFixed(2)}</td>
-                    <td className="py-1 px-2 text-right">{st.waveform.pearsonCorrelation.toFixed(5)}</td>
-                    <td className="py-1 pl-2 text-right">{st.spectral.activeSpectralMaeDb.toFixed(2)}</td>
+                    <td className="py-1 px-2 text-right">
+                      {st.waveform.pearsonCorrelation.toFixed(5)}
+                    </td>
+                    <td className="py-1 pl-2 text-right">
+                      {st.spectral.activeSpectralMaeDb.toFixed(2)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1167,22 +1280,22 @@ export const ReferenceLabView: React.FC<ReferenceLabViewProps> = ({
             <div className="text-[10px] text-zinc-500 flex items-center gap-1.5">
               <CheckCircle2 className="w-3 h-3 text-emerald-500" />
               <span>
-                Zero DTW/time-warping applied. Metrics computed directly on raw float64 DSP buffers (AudioContext limiter bypassed).
+                Zero DTW/time-warping applied. Metrics computed offline on raw float64 DSP buffers (real-time smoothing and monitoring dynamics excluded).
               </span>
             </div>
           )}
         </div>
       )}
 
-      {/* Curated M2.9 Musical & Calibration Presets Bar */}
+      {/* Curated Musical & Calibration Presets Bar */}
       <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2">
         <div className="flex items-center justify-between text-[11px] text-zinc-300 font-bold">
           <span className="flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>M2.9 Evaluation Presets (Canonical vs Creative)</span>
+            <span>Evaluation Presets (Canonical vs Creative)</span>
           </span>
           <span className="text-[10px] text-zinc-500 font-normal">
-            Click to load into live pedal & lab rate/bias
+            Click to apply atomically to live pedal & lab rate/bias
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">

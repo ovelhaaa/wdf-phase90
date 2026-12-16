@@ -108,6 +108,134 @@ export function invertMatrix4x4(A: readonly (readonly number[])[]): number[][] {
   ];
 }
 
+// ---------------------------------------------------------------------------
+// M4 Static-Memory Flat Float64Array Inverters (-fno-exceptions / geatsc ready)
+// Zero heap allocations; return 0 on success or -1 on singular/non-finite pivot.
+// ---------------------------------------------------------------------------
+
+export function invertFlat2x2(A: Float64Array, outInv: Float64Array): number {
+  const a00 = A[0];
+  const a01 = A[1];
+  const a10 = A[2];
+  const a11 = A[3];
+  const det = a00 * a11 - a01 * a10;
+
+  if (!Number.isFinite(det) || Math.abs(det) < SINGULARITY_EPS) {
+    return -1;
+  }
+
+  const invDet = 1.0 / det;
+  outInv[0] = a11 * invDet;
+  outInv[1] = -a01 * invDet;
+  outInv[2] = -a10 * invDet;
+  outInv[3] = a00 * invDet;
+  return 0;
+}
+
+export function invertFlat3x3(A: Float64Array, outInv: Float64Array): number {
+  const a = A[0], b = A[1], c = A[2];
+  const d = A[3], e = A[4], f = A[5];
+  const g = A[6], h = A[7], i = A[8];
+
+  const c00 = e * i - f * h;
+  const c01 = -(d * i - f * g);
+  const c02 = d * h - e * g;
+  const det = a * c00 + b * c01 + c * c02;
+
+  if (!Number.isFinite(det) || Math.abs(det) < SINGULARITY_EPS) {
+    return -1;
+  }
+
+  const invDet = 1.0 / det;
+  outInv[0] = c00 * invDet;
+  outInv[1] = (c * h - b * i) * invDet;
+  outInv[2] = (b * f - c * e) * invDet;
+  outInv[3] = c01 * invDet;
+  outInv[4] = (a * i - c * g) * invDet;
+  outInv[5] = (c * d - a * f) * invDet;
+  outInv[6] = c02 * invDet;
+  outInv[7] = (b * g - a * h) * invDet;
+  outInv[8] = (a * e - b * d) * invDet;
+  return 0;
+}
+
+/**
+ * Zero-allocation flat Gauss-Jordan 4x4 matrix inversion with partial pivoting.
+ * `augScratch32` must have length >= 32 (4 rows x 8 cols).
+ * Returns 0 on success or -1 on singular/non-finite pivot.
+ */
+export function invertFlat4x4(
+  A: Float64Array,
+  outInv: Float64Array,
+  augScratch32: Float64Array
+): number {
+  for (let r = 0; r < 4; r++) {
+    const base = r * 8;
+    const src = r * 4;
+    augScratch32[base] = A[src];
+    augScratch32[base + 1] = A[src + 1];
+    augScratch32[base + 2] = A[src + 2];
+    augScratch32[base + 3] = A[src + 3];
+    augScratch32[base + 4] = r === 0 ? 1.0 : 0.0;
+    augScratch32[base + 5] = r === 1 ? 1.0 : 0.0;
+    augScratch32[base + 6] = r === 2 ? 1.0 : 0.0;
+    augScratch32[base + 7] = r === 3 ? 1.0 : 0.0;
+  }
+
+  for (let i = 0; i < 4; i++) {
+    let maxRow = i;
+    let maxVal = Math.abs(augScratch32[i * 8 + i]);
+    for (let k = i + 1; k < 4; k++) {
+      const candidate = Math.abs(augScratch32[k * 8 + i]);
+      if (candidate > maxVal) {
+        maxVal = candidate;
+        maxRow = k;
+      }
+    }
+    if (!Number.isFinite(maxVal) || maxVal < SINGULARITY_EPS) {
+      return -1;
+    }
+    if (maxRow !== i) {
+      const rowI = i * 8;
+      const rowM = maxRow * 8;
+      for (let j = 0; j < 8; j++) {
+        const tmp = augScratch32[rowI + j];
+        augScratch32[rowI + j] = augScratch32[rowM + j];
+        augScratch32[rowM + j] = tmp;
+      }
+    }
+
+    const rowI = i * 8;
+    const invPivot = 1.0 / augScratch32[rowI + i];
+    for (let j = 0; j < 8; j++) {
+      augScratch32[rowI + j] *= invPivot;
+    }
+
+    for (let k = 0; k < 4; k++) {
+      if (k !== i) {
+        const rowK = k * 8;
+        const factor = augScratch32[rowK + i];
+        if (factor !== 0.0) {
+          for (let j = 0; j < 8; j++) {
+            augScratch32[rowK + j] -= factor * augScratch32[rowI + j];
+          }
+        }
+      }
+    }
+  }
+
+  for (let r = 0; r < 4; r++) {
+    const base = r * 8 + 4;
+    const dst = r * 4;
+    outInv[dst] = augScratch32[base];
+    outInv[dst + 1] = augScratch32[base + 1];
+    outInv[dst + 2] = augScratch32[base + 2];
+    outInv[dst + 3] = augScratch32[base + 3];
+  }
+
+  return 0;
+}
+
 export function matMul(A: readonly (readonly number[])[], B: readonly (readonly number[])[]): number[][] {
   const rows = A.length;
   const inner = B.length;

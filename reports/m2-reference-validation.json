@@ -1,7 +1,7 @@
 {
   "schemaVersion": "2.0.0",
   "reportType": "m2-reference-validation",
-  "generatedAt": "2026-12-16T19:29:38.639Z",
+  "generatedAt": "2026-12-16T21:36:47.451Z",
   "runtime": {
     "nodeVersion": "v22.24.0",
     "platform": "linux",
@@ -39,16 +39,16 @@
     "diagnosticsEnabled": true
   },
   "methodology": [
-    "Scalar hot-loop JFET equivalence verified across 10,201 (Vgs, Vds) grid points covering all 5 Shichman-Hodges operating regions.",
-    "DAFx-24 Section 5 protocol (96 kHz, 1 kHz 1 V sine, 2 Hz 65% triangle LFO, 1.0 s, last 50 ms Hann coherent-gain window) evaluated separately across raw, stage3_analytical, and authors_mkup12 gain conventions.",
-    "Companion audio comparisons (when locally cached in references/cache/polimi/) use strictly linear, non-warping 5-stage progressive alignment (raw -> lag -> lag+polarity -> lag+polarity+gain -> +deterministic LFO initial phase). No DTW or time-warping is permitted.",
-    "Upstream polimi-ispl/mxrphase90 (main.m, nJFETresistanceApprox.m) and GRAME faustlibraries vaeffects.lib (ve.mxrPhase90) inspected directly for equation-level provenance."
+    "Scalar hot-loop JFET equivalence verified across 10,201 (Vgs, Vds) grid points AND independent analytically derived 2N5952 Shichman-Hodges golden vectors covering all 5 operating regions.",
+    "Pinned SHA-256 checksums, WAV headers (sample rate, channel count, bit depth, duration), and paired dry-input identity verified BEFORE every external comparison.",
+    "DAFx-24 Section 5 protocol (96 kHz, 1 kHz 1 V sine, 2 Hz 65% triangle LFO, 1.0 s, last 50 ms Hann coherent-gain window) evaluated across raw, stage3_analytical, and authors_mkup12 gain conventions.",
+    "Companion audio comparisons use strictly linear, non-warping 5-stage progressive alignment and are gated against M3.1 per-example multi-metric guardrails (raw/aligned NRMSE, raw/aligned SNR, Pearson r, active spectral MAE, lag, polarity, gain, circular LFO phase)."
   ],
   "tolerances": {
-    "scalarJfetEquivalence": "0 S (bit-identical)",
+    "scalarJfetEquivalence": "0 S (bit-identical) + independent golden vectors <= 1e-10 rel error",
     "stage3AnalyticalGainRatio": "365/56 ± 1e-4",
-    "companionAuthorsWdfPearsonR": "> 0.90 post-alignment",
-    "companionLtspicePearsonR": "> 0.85 post-alignment"
+    "authorsWdfGuardrails": "alignedNRMSE<=0.15%, alignedSNR>=56 dB, rawSNR>=48 dB, r>=0.9999, activeSpecMAE<=0.02 dB, |lag|<=1, gain in [0.985,1.015], circLfoPhase<=0.005",
+    "ltspiceGuardrails": "Per-example M2-anchored guardrails (ex1 >=26.8 dB, ex2 >=30.0 dB, ex3 >=34.5 dB aligned SNR)"
   },
   "checks": [
     {
@@ -60,6 +60,16 @@
       "expectedOrTolerance": "0 S (bit-identical across 10,201 grid points)",
       "units": "S",
       "notes": "Verified single-source scalar conductance functions with zero drift."
+    },
+    {
+      "id": "m3_1_independent_jfet_golden_vectors",
+      "category": 1,
+      "name": "Independent analytical 2N5952 Shichman-Hodges golden JFET vectors (all 5 regions)",
+      "status": "pass",
+      "measuredValue": 8,
+      "expectedOrTolerance": "8/8 vectors within 1e-10 rel error",
+      "units": "vectors",
+      "notes": "Guards against shared-implementation blind spots by verifying against independent closed-form analytical constants."
     },
     {
       "id": "m2_3_stage3_gain_scaling",
@@ -77,69 +87,69 @@
       "name": "Paper Reference vs Smooth Musical measurable nonlinear divergence at 1 V 1 kHz",
       "status": "pass",
       "measuredValue": 379.624365,
-      "expectedOrTolerance": "> 10.0% NRMSE at 1 V near-notch crossing (confirming strong physical JFET nonlinearity)",
+      "expectedOrTolerance": "> 10.0% NRMSE at 1 V near-notch crossing",
       "units": "%",
       "notes": "r=0.1605, SNR=-11.59 dB, activeSpectralMAE=60.74 dB, H2 delta=-101.3 dB"
     },
     {
-      "id": "m2_5_polimi_example1_ours",
+      "id": "m3_1_polimi_example1_ours",
       "category": 3,
-      "name": "DAFx-24 Companion example1 (0.365 Hz) — TS WDF vs Authors WDF (5-stage aligned)",
+      "name": "DAFx-24 Companion example1 (0.365 Hz) — TS WDF vs Authors WDF (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 1,
-      "expectedOrTolerance": "Pearson r > 0.90 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=0.06%, SNR=64.46 dB, activeSpecMAE=0.00 dB, lag=0 samp, pol=1, lfoPhase=0.0000"
+      "measuredValue": 64.457987,
+      "expectedOrTolerance": "alignedSNR>=56 dB, rawSNR>=48 dB, alignedNRMSE<=0.15%, r>=0.9999, specMAE<=0.02 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=64.35 dB, alignedSNR=64.46 dB, alignedNRMSE=0.060%, r=1.000000, specMAE=0.0019 dB, lag=0, gain=0.9999, lfoPhase=0.0000"
     },
     {
-      "id": "m2_5_polimi_example1_ltspice",
+      "id": "m3_1_polimi_example1_ltspice",
       "category": 2,
-      "name": "DAFx-24 Companion example1 (0.365 Hz) — TS WDF vs Authors LTspice (5-stage aligned)",
+      "name": "DAFx-24 Companion example1 (0.365 Hz) — TS WDF vs Authors LTspice (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 0.999263,
-      "expectedOrTolerance": "Pearson r > 0.85 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=3.84%, SNR=28.32 dB, activeSpecMAE=0.33 dB, lag=0 samp, pol=1, lfoPhase=0.0002"
+      "measuredValue": 28.315204,
+      "expectedOrTolerance": "alignedSNR>=26.8 dB, rawSNR>=25 dB, alignedNRMSE<=4.5%, r>=0.9985, specMAE<=0.45 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=26.82 dB, alignedSNR=28.32 dB, alignedNRMSE=3.839%, r=0.999263, specMAE=0.3343 dB, lag=0, gain=0.9761, lfoPhase=0.0002"
     },
     {
-      "id": "m2_5_polimi_example2_ours",
+      "id": "m3_1_polimi_example2_ours",
       "category": 3,
-      "name": "DAFx-24 Companion example2 (1.925 Hz) — TS WDF vs Authors WDF (5-stage aligned)",
+      "name": "DAFx-24 Companion example2 (1.925 Hz) — TS WDF vs Authors WDF (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 1,
-      "expectedOrTolerance": "Pearson r > 0.90 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=0.07%, SNR=63.03 dB, activeSpecMAE=0.00 dB, lag=0 samp, pol=1, lfoPhase=0.0000"
+      "measuredValue": 63.026469,
+      "expectedOrTolerance": "alignedSNR>=56 dB, rawSNR>=48 dB, alignedNRMSE<=0.15%, r>=0.9999, specMAE<=0.02 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=63.01 dB, alignedSNR=63.03 dB, alignedNRMSE=0.071%, r=1.000000, specMAE=0.0015 dB, lag=0, gain=1.0000, lfoPhase=0.0000"
     },
     {
-      "id": "m2_5_polimi_example2_ltspice",
+      "id": "m3_1_polimi_example2_ltspice",
       "category": 2,
-      "name": "DAFx-24 Companion example2 (1.925 Hz) — TS WDF vs Authors LTspice (5-stage aligned)",
+      "name": "DAFx-24 Companion example2 (1.925 Hz) — TS WDF vs Authors LTspice (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 0.999667,
-      "expectedOrTolerance": "Pearson r > 0.85 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=2.58%, SNR=31.77 dB, activeSpecMAE=0.27 dB, lag=0 samp, pol=1, lfoPhase=0.9997"
+      "measuredValue": 31.769646,
+      "expectedOrTolerance": "alignedSNR>=30 dB, rawSNR>=27 dB, alignedNRMSE<=3.2%, r>=0.9992, specMAE<=0.35 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=28.88 dB, alignedSNR=31.77 dB, alignedNRMSE=2.579%, r=0.999667, specMAE=0.2655 dB, lag=0, gain=0.9756, lfoPhase=0.9997"
     },
     {
-      "id": "m2_5_polimi_example3_ours",
+      "id": "m3_1_polimi_example3_ours",
       "category": 3,
-      "name": "DAFx-24 Companion example3 (7.675 Hz) — TS WDF vs Authors WDF (5-stage aligned)",
+      "name": "DAFx-24 Companion example3 (7.675 Hz) — TS WDF vs Authors WDF (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 1,
-      "expectedOrTolerance": "Pearson r > 0.90 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=0.06%, SNR=64.01 dB, activeSpecMAE=0.00 dB, lag=0 samp, pol=1, lfoPhase=0.9998"
+      "measuredValue": 64.012129,
+      "expectedOrTolerance": "alignedSNR>=56 dB, rawSNR>=48 dB, alignedNRMSE<=0.15%, r>=0.9999, specMAE<=0.02 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=51.84 dB, alignedSNR=64.01 dB, alignedNRMSE=0.063%, r=1.000000, specMAE=0.0010 dB, lag=0, gain=1.0000, lfoPhase=0.9998"
     },
     {
-      "id": "m2_5_polimi_example3_ltspice",
+      "id": "m3_1_polimi_example3_ltspice",
       "category": 2,
-      "name": "DAFx-24 Companion example3 (7.675 Hz) — TS WDF vs Authors LTspice (5-stage aligned)",
+      "name": "DAFx-24 Companion example3 (7.675 Hz) — TS WDF vs Authors LTspice (M3.1 multi-metric guardrails)",
       "status": "pass",
-      "measuredValue": 0.999901,
-      "expectedOrTolerance": "Pearson r > 0.85 after delay+polarity+gain+LFO-phase alignment",
-      "units": "r (Pearson)",
-      "notes": "NRMSE=1.41%, SNR=37.02 dB, activeSpecMAE=0.13 dB, lag=0 samp, pol=1, lfoPhase=0.9998"
+      "measuredValue": 37.020703,
+      "expectedOrTolerance": "alignedSNR>=34.5 dB, rawSNR>=27.8 dB, alignedNRMSE<=2%, r>=0.9996, specMAE<=0.22 dB",
+      "units": "dB SNR",
+      "notes": "rawSNR=29.78 dB, alignedSNR=37.02 dB, alignedNRMSE=1.409%, r=0.999901, specMAE=0.1266 dB, lag=0, gain=0.9717, lfoPhase=0.9998"
     },
     {
       "id": "m2_6_faust_cli_execution",
@@ -173,8 +183,8 @@
     }
   ],
   "summary": {
-    "totalChecks": 12,
-    "passed": 9,
+    "totalChecks": 13,
+    "passed": 10,
     "warned": 0,
     "failed": 0,
     "unavailable": 3,
@@ -183,19 +193,18 @@
   "limitations": [
     "faust CLI and ngspice binaries are not installed in this container; native Faust and local Model-A ngspice runs remain pending external tool installation.",
     "Companion WAV files on polimi-ispl.github.io/mxrphase90 do not document exact dry-input WAV-to-Volts calibration or initial LFO phase; Stage 5 reports exact estimated LFO phase and gain separately from raw unaligned metrics.",
-    "polimi-ispl/mxrphase90 nJFETresistanceApprox.m omits the (1 + lambda*|Vds|) Early factor in the ohmic region and uses Rs=1e-6 and non-inverting mkupGain=+12, whereas our paper_reference uses symmetric SPICE Shichman-Hodges with Early effect in ohmic/saturation, Rs=1e-4, and analytical Stage 3 compensation (365/56, inverting).",
-    "No calibrated physical 1974 MXR Phase 90 hardware dataset has been imported yet."
+    "No calibrated physical 1974 MXR Phase 90 hardware dataset has been imported yet; physical hardware fidelity is explicitly NOT claimed."
   ],
   "unavailableReferences": [
     {
       "id": "faust_cli_ve_mxrPhase90",
       "reason": "faust compiler CLI is not installed in this container; native Faust WAV render cannot be generated here.",
-      "remediation": "Install Faust and run `faust2sndfile -double references/faust/mxr_phase90_ref.dsp`, then import the output WAV in Reference Lab or validation runner."
+      "remediation": "Install Faust and run `faust2sndfile -double references/faust/mxr_phase90_ref.dsp`, then import the output WAV in Reference Lab."
     },
     {
       "id": "ngspice_model_a_local",
       "reason": "ngspice binary is not installed in this container; local idealized SPICE netlist could not be executed here.",
-      "remediation": "Install ngspice and run `ngspice -b references/spice/mxr_phase90_ideal.cir`. (Note: authors LTspice WAVs ARE evaluated when cached.)"
+      "remediation": "Install ngspice and run `ngspice -b references/spice/mxr_phase90_ideal.cir`. (Authors LTspice WAVs ARE evaluated when cached.)"
     },
     {
       "id": "physical_hardware_1974_phase90",
@@ -204,9 +213,37 @@
     }
   ],
   "data": {
+    "strictExternalMode": false,
+    "scientificClaimBoundaries": {
+      "bitIdenticalInternalRegression": {
+        "scope": "Deterministic IEEE-754 float64 repeatability across sample vs block processing, diagnostics ON/OFF, variable render quanta, and settled real-time adapter vs offline core.",
+        "verified": true,
+        "evidence": "Automated DSP & real-time adapter unit/regression tests."
+      },
+      "matlabWdfReferenceAgreement": {
+        "scope": "Agreement with Politecnico di Milano DAFx-24 MATLAB WDF companion audio renders (example1/2/3_ours.wav, Category 3).",
+        "verified": true,
+        "evidence": "63.0–64.5 dB aligned SNR, <=0.071% aligned NRMSE, <=0.002 dB active spectral MAE after linear alignment."
+      },
+      "spiceSimulationAgreement": {
+        "scope": "Agreement with Politecnico di Milano LTspice full-schematic renders (example1/2/3_ltspice.wav, Category 2).",
+        "verified": true,
+        "evidence": "28.3–37.0 dB aligned SNR (matching authors MATLAB-vs-LTspice 28.3–37.0 dB floor). Local ngspice execution of references/spice/mxr_phase90_ideal.cir remains pending ngspice installation."
+      },
+      "physicalHardwareFidelity": {
+        "scope": "Quantitative equivalence against a physical 1974 Script-Logo MXR Phase 90 pedal (Category 5).",
+        "verified": false,
+        "evidence": "NOT CLAIMED — no calibrated open-licensed dry/wet physical pedal capture is present in this repository."
+      },
+      "subjectiveMusicalEvaluation": {
+        "scope": "Exploratory A/B/X listening sessions in Reference Lab (Category 6).",
+        "verified": false,
+        "evidence": "Exploratory aid only; a small non-significant A/B/X session does NOT prove perceptual transparency."
+      }
+    },
     "jfetEquivalence": {
-      "schemaVersion": "2.0.0",
-      "generatedAt": "2026-12-16T19:28:22.935Z",
+      "schemaVersion": "3.0.0",
+      "generatedAt": "2026-12-16T21:35:31.883Z",
       "gridPointsEvaluated": 10201,
       "paperReference": {
         "exactBitMatches": 10201,
@@ -217,6 +254,109 @@
         "exactBitMatches": 10201,
         "maxAbsDiffSiemens": 0,
         "bitIdentical": true
+      },
+      "independentGoldenVectors": {
+        "total": 8,
+        "passed": 8,
+        "allPassed": true,
+        "vectors": [
+          {
+            "id": "paper_cutoff_forward",
+            "model": "paper_reference",
+            "vgs": -2.2,
+            "vds": 0.3,
+            "expectedRegion": "cutoff",
+            "actualRegion": "cutoff",
+            "expectedConductanceS": 1e-8,
+            "actualConductanceS": 1e-8,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_cutoff_reverse",
+            "model": "paper_reference",
+            "vgs": -2.3,
+            "vds": -0.2,
+            "expectedRegion": "cutoff",
+            "actualRegion": "cutoff",
+            "expectedConductanceS": 1e-8,
+            "actualConductanceS": 1e-8,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_forward_ohmic_center",
+            "model": "paper_reference",
+            "vgs": -1.85,
+            "vds": 0.05,
+            "expectedRegion": "forward_ohmic",
+            "actualRegion": "forward_ohmic",
+            "expectedConductanceS": 0.0003837679214364948,
+            "actualConductanceS": 0.0003837679214364948,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_forward_ohmic_zero_vds",
+            "model": "paper_reference",
+            "vgs": -1.85,
+            "vds": 0,
+            "expectedRegion": "forward_ohmic",
+            "actualRegion": "forward_ohmic",
+            "expectedConductanceS": 0.0004493917282683232,
+            "actualConductanceS": 0.0004493917282683232,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_forward_saturation",
+            "model": "paper_reference",
+            "vgs": -1.85,
+            "vds": 0.5,
+            "expectedRegion": "forward_saturation",
+            "actualRegion": "forward_saturation",
+            "expectedConductanceS": 0.00007699967750495094,
+            "actualConductanceS": 0.00007699967750495094,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_reverse_ohmic",
+            "model": "paper_reference",
+            "vgs": -1.85,
+            "vds": -0.1,
+            "expectedRegion": "reverse_ohmic",
+            "actualRegion": "reverse_ohmic",
+            "expectedConductanceS": 0.000581025135532622,
+            "actualConductanceS": 0.000581025135532622,
+            "relativeError": 0,
+            "passed": true
+          },
+          {
+            "id": "paper_reverse_saturation",
+            "model": "paper_reference",
+            "vgs": -2.05,
+            "vds": -0.25,
+            "expectedRegion": "reverse_saturation",
+            "actualRegion": "reverse_saturation",
+            "expectedConductanceS": 0.0002569671361608602,
+            "actualConductanceS": 0.00025696713616086035,
+            "relativeError": 6.328837543296582e-16,
+            "passed": true
+          },
+          {
+            "id": "smooth_musical_center",
+            "model": "smooth_musical",
+            "vgs": -1.85,
+            "vds": 0.1,
+            "expectedRegion": "smooth_softplus",
+            "actualRegion": "smooth_softplus",
+            "expectedConductanceS": 0.00044973523413335755,
+            "actualConductanceS": 0.00044973523413335706,
+            "relativeError": 1.0848404585392243e-15,
+            "passed": true
+          }
+        ]
       },
       "fullCircuitSampleVsBlockF64": [
         {
@@ -232,7 +372,7 @@
           "maxAbsDiff": 0
         }
       ],
-      "note": "Confirms computeJfetConductance* and evaluateJfet* share the exact single-source scalar formula without rounding drift."
+      "note": "Confirms both single-source scalar/object bit-identity AND agreement against independent analytically derived 2N5952 Shichman-Hodges golden vectors across all 5 operating regions."
     },
     "dafx24ProtocolByGainMode": [
       {
@@ -335,13 +475,398 @@
         "thdDeltaPercent": -135.57144707774856
       }
     },
+    "integrityVerification": [
+      {
+        "id": "polimi_example1_dry",
+        "valid": true,
+        "sha256Expected": "446f6b32c2ef08f080286bf3b1f6142eb9e2c5f691bc02cda36a94bfb22d3b2a",
+        "sha256Actual": "446f6b32c2ef08f080286bf3b1f6142eb9e2c5f691bc02cda36a94bfb22d3b2a",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example1_ours",
+        "valid": true,
+        "sha256Expected": "80c80bab698aaa5717d71cb428780e2dc17340482998df6db55d5a71ca895657",
+        "sha256Actual": "80c80bab698aaa5717d71cb428780e2dc17340482998df6db55d5a71ca895657",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example1_ltspice",
+        "valid": true,
+        "sha256Expected": "89676a2ef5ee2b0c0e8d5d455bf24aba00e731cac8c7ac0e69874872234aa889",
+        "sha256Actual": "89676a2ef5ee2b0c0e8d5d455bf24aba00e731cac8c7ac0e69874872234aa889",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example2_dry",
+        "valid": true,
+        "sha256Expected": "7e1d66f6497be50b4ece5b06803387bcdf1b9b759dbae04d376694c1c84f8069",
+        "sha256Actual": "7e1d66f6497be50b4ece5b06803387bcdf1b9b759dbae04d376694c1c84f8069",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example2_ours",
+        "valid": true,
+        "sha256Expected": "85f9ac4c2cff23cba283810328a0b902c07cc394d3aec4320b15deaeeed2a0eb",
+        "sha256Actual": "85f9ac4c2cff23cba283810328a0b902c07cc394d3aec4320b15deaeeed2a0eb",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example2_ltspice",
+        "valid": true,
+        "sha256Expected": "971027b14f34ce71b544dbc58811e148e27a4be959ff5040ced03e6b77db08cf",
+        "sha256Actual": "971027b14f34ce71b544dbc58811e148e27a4be959ff5040ced03e6b77db08cf",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example3_dry",
+        "valid": true,
+        "sha256Expected": "d11c53e75725214bbde7729bb85456b26ba134a3368b50d9523be29f0628f837",
+        "sha256Actual": "d11c53e75725214bbde7729bb85456b26ba134a3368b50d9523be29f0628f837",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example3_ours",
+        "valid": true,
+        "sha256Expected": "6e4795a2d6dbf93aced755902046f7f3bd1536ab1ff2df79a18a71d10ca95dd7",
+        "sha256Actual": "6e4795a2d6dbf93aced755902046f7f3bd1536ab1ff2df79a18a71d10ca95dd7",
+        "sha256Verified": true,
+        "errors": []
+      },
+      {
+        "id": "polimi_example3_ltspice",
+        "valid": true,
+        "sha256Expected": "1427301263fb3c3c7f7ac14587d10d7248074061345bb53bc79d4b72aa4618ed",
+        "sha256Actual": "1427301263fb3c3c7f7ac14587d10d7248074061345bb53bc79d4b72aa4618ed",
+        "sha256Verified": true,
+        "errors": []
+      }
+    ],
+    "companionThresholds": [
+      {
+        "exampleId": "example1",
+        "target": "authors_wdf",
+        "lfoRateHz": 0.365,
+        "maxRawNrmsePercent": 0.35,
+        "maxAlignedNrmsePercent": 0.15,
+        "minRawSnrDb": 48,
+        "minAlignedSnrDb": 56,
+        "minPearsonR": 0.9999,
+        "maxActiveSpectralMaeDb": 0.02,
+        "maxAbsLagSamples": 1,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.985,
+          1.015
+        ],
+        "maxCircularLfoPhaseOffset": 0.005,
+        "m2Baseline": {
+          "rawNrmsePercent": 0.061,
+          "rawSnrDb": 64.35,
+          "alignedNrmsePercent": 0.06,
+          "alignedSnrDb": 64.46,
+          "pearsonR": 1,
+          "activeSpectralMaeDb": 0.0019,
+          "lagSamples": 0,
+          "gainScalar": 0.9999,
+          "lfoInitialPhase": 0
+        },
+        "rationale": "Slow 0.365 Hz LFO companion render. Guardrails allow ~2.5x NRMSE margin over the 0.060% M2 baseline while strictly catching equation, gain, or phase regressions."
+      },
+      {
+        "exampleId": "example2",
+        "target": "authors_wdf",
+        "lfoRateHz": 1.925,
+        "maxRawNrmsePercent": 0.35,
+        "maxAlignedNrmsePercent": 0.15,
+        "minRawSnrDb": 48,
+        "minAlignedSnrDb": 56,
+        "minPearsonR": 0.9999,
+        "maxActiveSpectralMaeDb": 0.02,
+        "maxAbsLagSamples": 1,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.985,
+          1.015
+        ],
+        "maxCircularLfoPhaseOffset": 0.005,
+        "m2Baseline": {
+          "rawNrmsePercent": 0.071,
+          "rawSnrDb": 63.01,
+          "alignedNrmsePercent": 0.071,
+          "alignedSnrDb": 63.03,
+          "pearsonR": 1,
+          "activeSpectralMaeDb": 0.0015,
+          "lagSamples": 0,
+          "gainScalar": 1,
+          "lfoInitialPhase": 0
+        },
+        "rationale": "Medium 1.925 Hz LFO companion render. Guardrails enforce >=56 dB aligned SNR (>=48 dB raw) against the 63.03 dB M2 baseline."
+      },
+      {
+        "exampleId": "example3",
+        "target": "authors_wdf",
+        "lfoRateHz": 7.675,
+        "maxRawNrmsePercent": 0.4,
+        "maxAlignedNrmsePercent": 0.15,
+        "minRawSnrDb": 48,
+        "minAlignedSnrDb": 56,
+        "minPearsonR": 0.9999,
+        "maxActiveSpectralMaeDb": 0.02,
+        "maxAbsLagSamples": 1,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.985,
+          1.015
+        ],
+        "maxCircularLfoPhaseOffset": 0.005,
+        "m2Baseline": {
+          "rawNrmsePercent": 0.256,
+          "rawSnrDb": 51.84,
+          "alignedNrmsePercent": 0.063,
+          "alignedSnrDb": 64.01,
+          "pearsonR": 1,
+          "activeSpectralMaeDb": 0.001,
+          "lagSamples": 0,
+          "gainScalar": 1,
+          "lfoInitialPhase": 0.9998
+        },
+        "rationale": "Fast 7.675 Hz LFO companion render. Raw SNR is more sensitive to sub-sample LFO phase (51.84 dB baseline vs 48.0 dB floor); circular LFO distance handles 0.9998 wraparound cleanly."
+      },
+      {
+        "exampleId": "example1",
+        "target": "ltspice",
+        "lfoRateHz": 0.365,
+        "maxRawNrmsePercent": 5.5,
+        "maxAlignedNrmsePercent": 4.5,
+        "minRawSnrDb": 25,
+        "minAlignedSnrDb": 26.8,
+        "minPearsonR": 0.9985,
+        "maxActiveSpectralMaeDb": 0.45,
+        "maxAbsLagSamples": 2,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.94,
+          1.02
+        ],
+        "maxCircularLfoPhaseOffset": 0.01,
+        "m2Baseline": {
+          "rawNrmsePercent": 4.562,
+          "rawSnrDb": 26.82,
+          "alignedNrmsePercent": 3.839,
+          "alignedSnrDb": 28.32,
+          "pearsonR": 0.999263,
+          "activeSpectralMaeDb": 0.334,
+          "lagSamples": 0,
+          "gainScalar": 0.9761,
+          "lfoInitialPhase": 0.0002,
+          "authorsVsLtspiceAlignedNrmsePercent": 3.849,
+          "authorsVsLtspiceAlignedSnrDb": 28.29
+        },
+        "rationale": "Full LTspice schematic at 0.365 Hz includes physical 2N4125 BJT buffer and op-amp models; authors MATLAB WDF achieves 28.29 dB aligned SNR (our TS WDF: 28.32 dB)."
+      },
+      {
+        "exampleId": "example2",
+        "target": "ltspice",
+        "lfoRateHz": 1.925,
+        "maxRawNrmsePercent": 4.5,
+        "maxAlignedNrmsePercent": 3.2,
+        "minRawSnrDb": 27,
+        "minAlignedSnrDb": 30,
+        "minPearsonR": 0.9992,
+        "maxActiveSpectralMaeDb": 0.35,
+        "maxAbsLagSamples": 2,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.94,
+          1.02
+        ],
+        "maxCircularLfoPhaseOffset": 0.01,
+        "m2Baseline": {
+          "rawNrmsePercent": 3.599,
+          "rawSnrDb": 28.88,
+          "alignedNrmsePercent": 2.579,
+          "alignedSnrDb": 31.77,
+          "pearsonR": 0.999667,
+          "activeSpectralMaeDb": 0.266,
+          "lagSamples": 0,
+          "gainScalar": 0.9756,
+          "lfoInitialPhase": 0.9997,
+          "authorsVsLtspiceAlignedNrmsePercent": 2.599,
+          "authorsVsLtspiceAlignedSnrDb": 31.7
+        },
+        "rationale": "Full LTspice schematic at 1.925 Hz; authors MATLAB WDF achieves 31.70 dB aligned SNR (our TS WDF: 31.77 dB)."
+      },
+      {
+        "exampleId": "example3",
+        "target": "ltspice",
+        "lfoRateHz": 7.675,
+        "maxRawNrmsePercent": 4.2,
+        "maxAlignedNrmsePercent": 2,
+        "minRawSnrDb": 27.8,
+        "minAlignedSnrDb": 34.5,
+        "minPearsonR": 0.9996,
+        "maxActiveSpectralMaeDb": 0.22,
+        "maxAbsLagSamples": 2,
+        "expectedPolarity": 1,
+        "gainRange": [
+          0.94,
+          1.02
+        ],
+        "maxCircularLfoPhaseOffset": 0.01,
+        "m2Baseline": {
+          "rawNrmsePercent": 3.245,
+          "rawSnrDb": 29.78,
+          "alignedNrmsePercent": 1.409,
+          "alignedSnrDb": 37.02,
+          "pearsonR": 0.999901,
+          "activeSpectralMaeDb": 0.127,
+          "lagSamples": 0,
+          "gainScalar": 0.9717,
+          "lfoInitialPhase": 0.9998,
+          "authorsVsLtspiceAlignedNrmsePercent": 1.412,
+          "authorsVsLtspiceAlignedSnrDb": 37
+        },
+        "rationale": "Full LTspice schematic at 7.675 Hz; authors MATLAB WDF achieves 37.00 dB aligned SNR (our TS WDF: 37.02 dB)."
+      }
+    ],
+    "thresholdEvaluations": [
+      {
+        "passed": true,
+        "exampleId": "example1",
+        "target": "authors_wdf",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 0.060616708328784616,
+          "alignedNrmsePercent": 0.05985502791952333,
+          "rawSnrDb": 64.34815301672819,
+          "alignedSnrDb": 64.45798724567305,
+          "pearsonR": 0.9999998733961112,
+          "activeSpectralMaeDb": 0.001854887376590682,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.9999042172161531,
+          "lfoInitialPhase": 0,
+          "circularLfoPhaseOffset": 0
+        }
+      },
+      {
+        "passed": true,
+        "exampleId": "example1",
+        "target": "ltspice",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 4.561602841410477,
+          "alignedNrmsePercent": 3.839191715573833,
+          "rawSnrDb": 26.817650590272684,
+          "alignedSnrDb": 28.31520400439899,
+          "pearsonR": 0.9992627587454799,
+          "activeSpectralMaeDb": 0.334344454859546,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.976127303403374,
+          "lfoInitialPhase": 0.00020937494752670816,
+          "circularLfoPhaseOffset": 0.00020937494752670816
+        }
+      },
+      {
+        "passed": true,
+        "exampleId": "example2",
+        "target": "authors_wdf",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 0.07069475820325438,
+          "alignedNrmsePercent": 0.07057917332777033,
+          "rawSnrDb": 63.012255731925336,
+          "alignedSnrDb": 63.02646865408892,
+          "pearsonR": 0.9999997894163305,
+          "activeSpectralMaeDb": 0.0014551214730962904,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.9999595923048127,
+          "lfoInitialPhase": 0,
+          "circularLfoPhaseOffset": 0
+        }
+      },
+      {
+        "passed": true,
+        "exampleId": "example2",
+        "target": "ltspice",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 3.599404837945022,
+          "alignedNrmsePercent": 2.579394181999285,
+          "rawSnrDb": 28.875386078902167,
+          "alignedSnrDb": 31.769645681585466,
+          "pearsonR": 0.9996672810529982,
+          "activeSpectralMaeDb": 0.26549541896553336,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.9755956298059613,
+          "lfoInitialPhase": 0.9997106509389108,
+          "circularLfoPhaseOffset": 0.0002893490610893501
+        }
+      },
+      {
+        "passed": true,
+        "exampleId": "example3",
+        "target": "authors_wdf",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 0.25585738448843626,
+          "alignedNrmsePercent": 0.06300769071648618,
+          "rawSnrDb": 51.84004088036073,
+          "alignedSnrDb": 64.0121287468391,
+          "pearsonR": 0.9999998310140236,
+          "activeSpectralMaeDb": 0.00103124014484723,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.9999694073823848,
+          "lfoInitialPhase": 0.9997906250524733,
+          "circularLfoPhaseOffset": 0.00020937494752670816
+        }
+      },
+      {
+        "passed": true,
+        "exampleId": "example3",
+        "target": "ltspice",
+        "failures": [],
+        "metrics": {
+          "rawNrmsePercent": 3.244652076716047,
+          "alignedNrmsePercent": 1.4091748199087155,
+          "rawSnrDb": 29.776637313255772,
+          "alignedSnrDb": 37.02070251379547,
+          "pearsonR": 0.9999007063907271,
+          "activeSpectralMaeDb": 0.12658195831620384,
+          "lagSamples": 0,
+          "polarity": 1,
+          "gainScalar": 0.9717196858797061,
+          "lfoInitialPhase": 0.9997906250524733,
+          "circularLfoPhaseOffset": 0.00020937494752670816
+        }
+      }
+    ],
     "companionPairsEvaluated": 3,
+    "missingExternalCount": 0,
     "companionComparisons": [
       {
         "exampleId": "example1",
         "lfoRateHz": 0.365,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.03501261090789052,
@@ -354,6 +879,37 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 0.365,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -361,6 +917,25 @@
         "estimatedGainScalar": 0.999904,
         "estimatedGainDb": -0.000832,
         "estimatedLfoInitialPhase": 0,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example1",
+          "target": "authors_wdf",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 0.060616708328784616,
+            "alignedNrmsePercent": 0.05985502791952333,
+            "rawSnrDb": 64.34815301672819,
+            "alignedSnrDb": 64.45798724567305,
+            "pearsonR": 0.9999998733961112,
+            "activeSpectralMaeDb": 0.001854887376590682,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.9999042172161531,
+            "lfoInitialPhase": 0,
+            "circularLfoPhaseOffset": 0
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -444,6 +1019,12 @@
         "lfoRateHz": 0.365,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.03501261090789052,
@@ -456,6 +1037,37 @@
         },
         "comparisonTarget": "ltspice",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 0.365,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -463,6 +1075,25 @@
         "estimatedGainScalar": 0.976127,
         "estimatedGainDb": -0.209871,
         "estimatedLfoInitialPhase": 0.000209,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example1",
+          "target": "ltspice",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 4.561602841410477,
+            "alignedNrmsePercent": 3.839191715573833,
+            "rawSnrDb": 26.817650590272684,
+            "alignedSnrDb": 28.31520400439899,
+            "pearsonR": 0.9992627587454799,
+            "activeSpectralMaeDb": 0.334344454859546,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.976127303403374,
+            "lfoInitialPhase": 0.00020937494752670816,
+            "circularLfoPhaseOffset": 0.00020937494752670816
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -546,6 +1177,12 @@
         "lfoRateHz": 0.365,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.03501261090789052,
@@ -558,6 +1195,39 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_smooth_musical",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference_modified",
+          "isCanonicalPaperReference": false,
+          "divergentParameters": [
+            "jfetModel=smooth_musical (canonical: paper_reference)"
+          ],
+          "jfetModel": "smooth_musical",
+          "speedHz": 0.365,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -648,6 +1318,12 @@
         "lfoRateHz": 0.365,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.03501261090789052,
@@ -660,6 +1336,7 @@
         },
         "comparisonTarget": "authors_wdf_vs_ltspice",
         "candidateModel": "polimi_authors_wdf",
+        "candidateConfiguration": null,
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -735,6 +1412,12 @@
         "lfoRateHz": 1.925,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.038850435823314065,
@@ -747,6 +1430,37 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 1.925,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -754,6 +1468,25 @@
         "estimatedGainScalar": 0.99996,
         "estimatedGainDb": -0.000351,
         "estimatedLfoInitialPhase": 0,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example2",
+          "target": "authors_wdf",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 0.07069475820325438,
+            "alignedNrmsePercent": 0.07057917332777033,
+            "rawSnrDb": 63.012255731925336,
+            "alignedSnrDb": 63.02646865408892,
+            "pearsonR": 0.9999997894163305,
+            "activeSpectralMaeDb": 0.0014551214730962904,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.9999595923048127,
+            "lfoInitialPhase": 0,
+            "circularLfoPhaseOffset": 0
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -837,6 +1570,12 @@
         "lfoRateHz": 1.925,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.038850435823314065,
@@ -849,6 +1588,37 @@
         },
         "comparisonTarget": "ltspice",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 1.925,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -856,6 +1626,25 @@
         "estimatedGainScalar": 0.975596,
         "estimatedGainDb": -0.214603,
         "estimatedLfoInitialPhase": 0.999711,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example2",
+          "target": "ltspice",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 3.599404837945022,
+            "alignedNrmsePercent": 2.579394181999285,
+            "rawSnrDb": 28.875386078902167,
+            "alignedSnrDb": 31.769645681585466,
+            "pearsonR": 0.9996672810529982,
+            "activeSpectralMaeDb": 0.26549541896553336,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.9755956298059613,
+            "lfoInitialPhase": 0.9997106509389108,
+            "circularLfoPhaseOffset": 0.0002893490610893501
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -939,6 +1728,12 @@
         "lfoRateHz": 1.925,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.038850435823314065,
@@ -951,6 +1746,39 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_smooth_musical",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference_modified",
+          "isCanonicalPaperReference": false,
+          "divergentParameters": [
+            "jfetModel=smooth_musical (canonical: paper_reference)"
+          ],
+          "jfetModel": "smooth_musical",
+          "speedHz": 1.925,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -1041,6 +1869,12 @@
         "lfoRateHz": 1.925,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.038850435823314065,
@@ -1053,6 +1887,7 @@
         },
         "comparisonTarget": "authors_wdf_vs_ltspice",
         "candidateModel": "polimi_authors_wdf",
+        "candidateConfiguration": null,
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -1128,6 +1963,12 @@
         "lfoRateHz": 7.675,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.04510155499753924,
@@ -1140,6 +1981,37 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 7.675,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -1147,6 +2019,25 @@
         "estimatedGainScalar": 0.999969,
         "estimatedGainDb": -0.000266,
         "estimatedLfoInitialPhase": 0.999791,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example3",
+          "target": "authors_wdf",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 0.25585738448843626,
+            "alignedNrmsePercent": 0.06300769071648618,
+            "rawSnrDb": 51.84004088036073,
+            "alignedSnrDb": 64.0121287468391,
+            "pearsonR": 0.9999998310140236,
+            "activeSpectralMaeDb": 0.00103124014484723,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.9999694073823848,
+            "lfoInitialPhase": 0.9997906250524733,
+            "circularLfoPhaseOffset": 0.00020937494752670816
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -1230,6 +2121,12 @@
         "lfoRateHz": 7.675,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.04510155499753924,
@@ -1242,6 +2139,37 @@
         },
         "comparisonTarget": "ltspice",
         "candidateModel": "ts_wdf_paper_reference",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference",
+          "isCanonicalPaperReference": true,
+          "divergentParameters": [],
+          "jfetModel": "paper_reference",
+          "speedHz": 7.675,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -1249,6 +2177,25 @@
         "estimatedGainScalar": 0.97172,
         "estimatedGainDb": -0.24918,
         "estimatedLfoInitialPhase": 0.999791,
+        "thresholdEvaluation": {
+          "passed": true,
+          "exampleId": "example3",
+          "target": "ltspice",
+          "failures": [],
+          "metrics": {
+            "rawNrmsePercent": 3.244652076716047,
+            "alignedNrmsePercent": 1.4091748199087155,
+            "rawSnrDb": 29.776637313255772,
+            "alignedSnrDb": 37.02070251379547,
+            "pearsonR": 0.9999007063907271,
+            "activeSpectralMaeDb": 0.12658195831620384,
+            "lagSamples": 0,
+            "polarity": 1,
+            "gainScalar": 0.9717196858797061,
+            "lfoInitialPhase": 0.9997906250524733,
+            "circularLfoPhaseOffset": 0.00020937494752670816
+          }
+        },
         "stages": [
           {
             "stage": "raw",
@@ -1332,6 +2279,12 @@
         "lfoRateHz": 7.675,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409748,
+          "comparedDurationSec": 9.291338
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.04510155499753924,
@@ -1344,6 +2297,39 @@
         },
         "comparisonTarget": "authors_wdf",
         "candidateModel": "ts_wdf_smooth_musical",
+        "candidateConfiguration": {
+          "sampleRate": 44100,
+          "profile": "paper_reference",
+          "effectiveProfile": "paper_reference_modified",
+          "isCanonicalPaperReference": false,
+          "divergentParameters": [
+            "jfetModel=smooth_musical (canonical: paper_reference)"
+          ],
+          "jfetModel": "smooth_musical",
+          "speedHz": 7.675,
+          "lfoOffset": 3.25,
+          "lfoAmplitude": 0.15,
+          "lfoDutyCycle": 0.65,
+          "lfoShape": "pure_triangle",
+          "lfoFrozen": false,
+          "lfoFrozenPhase": 0.325,
+          "feedbackEnabled": false,
+          "feedbackAmount": 0.22,
+          "activeStages": 4,
+          "jfetParams": {
+            "Vp": -2.021,
+            "IS0": 0.005367,
+            "lambda": 0.004
+          },
+          "jfetMatchingSpread": 0,
+          "analogWarmth": false,
+          "outputGainMode": "authors_mkup12",
+          "makeUpGainScalar": 12,
+          "outputSignConvention": "non_inverting_matlab_mkup12",
+          "extraDcBlockerEnabled": false,
+          "initializeAtDcEquilibrium": true,
+          "diagnosticsEnabled": false
+        },
         "alignmentStatus": "aligned",
         "estimatedLagSamples": -1,
         "estimatedLagMs": -0.022676,
@@ -1434,6 +2420,12 @@
         "lfoRateHz": 7.675,
         "sampleRate": 44100,
         "durationSec": 9.3913,
+        "comparisonWindow": {
+          "skipInitialSamples": 4410,
+          "skipInitialMs": 100,
+          "comparedSamples": 409747,
+          "comparedDurationSec": 9.291315
+        },
         "dryStats": {
           "length": 414158,
           "rms": 0.04510155499753924,
@@ -1446,6 +2438,7 @@
         },
         "comparisonTarget": "authors_wdf_vs_ltspice",
         "candidateModel": "polimi_authors_wdf",
+        "candidateConfiguration": null,
         "alignmentStatus": "aligned",
         "estimatedLagSamples": 0,
         "estimatedLagMs": 0,
@@ -1516,26 +2509,6 @@
           }
         ]
       }
-    ],
-    "upstreamEquationAudit": {
-      "polimiMainM": {
-        "license": "MIT",
-        "keyDifferencesFromLocalPaperRef": [
-          "Output scaling: main.m uses non-inverting mkupGain = +12 * (a_out(6)/2) vs our inverting -(a_out[5]/2) * (365/56) (exact ratio: -12 / (365/56) = -1.8411x).",
-          "Stage 2 voltage source series resistance: main.m uses Rs = 1e-6 Ohm vs our Rs = 1e-4 Ohm (negligible <1e-7 relative effect at 10 kOhm).",
-          "nJFETresistanceApprox.m omits (1 + lambda*Vds) in ohmic region (<=0.4% difference at 1 V) and returns R=1e12 Ohm below pinch-off vs our symmetric SPICE reverse-saturation branch + GMIN=1e-8 S."
-        ]
-      },
-      "faustVaeffectsMxrPhase90": {
-        "functionName": "ve.mxrPhase90(rate)",
-        "author": "David Braun",
-        "license": "MIT",
-        "keyDifferencesFromLocalPaperRef": [
-          "Discretization: TPT capacitor state-variable integrator with tan(min(0.5*wb/SR, pi/4)) pre-warping vs un-prewarped bilinear WDF.",
-          "Output stage: 1st-order HPF at 22.58 Hz (C2=47n into R2=150k) with inverting PNP gain -1.788*(dry+wet)/2 (measured in ngspice) vs our WDF Stage 3 (17.38 Hz HPF with R6/R7 network, unity passband compensated).",
-          "JFET conductance matches nJFETresistanceApprox.m (zero below pinch-off, no Early factor in ohmic region)."
-        ]
-      }
-    }
+    ]
   }
 }

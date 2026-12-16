@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "3.0.0",
+  "generatedAt": "2026-12-16T21:35:30.148Z",
+  "runtime": {
+    "nodeVersion": "v22.24.0",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "bundleVerification": {
+    "status": "pass",
+    "distPresent": true,
+    "workletBundleFound": true,
+    "workletBundleFile": "dist/assets/Phase90AudioWorkletProcessor-wFxrL9dW.js",
+    "workerBundleFound": true,
+    "workerBundleFile": "dist/assets/referenceLabWorker-Cz9aut6l.js",
+    "relativeBaseHtml": true,
+    "errors": []
+  },
+  "browserAudioThreadExecution": {
+    "status": "pending_browser_binary",
+    "browserBinary": null,
+    "note": "No Chromium/Chrome binary is installed in this Linux container. Real browser AudioWorklet audio-thread execution has NOT been executed here and is explicitly marked pending (not mocked as passed)."
+  }
+}

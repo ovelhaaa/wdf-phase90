@@ -14,6 +14,8 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
   diagnostics,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const inputFftRef = useRef<Float32Array<ArrayBuffer> | null>(null);
+  const outputFftRef = useRef<Float32Array<ArrayBuffer> | null>(null);
 
   useEffect(() => {
     let animId: number;
@@ -85,11 +87,17 @@ export const SpectrumCanvas: React.FC<SpectrumCanvasProps> = ({
       });
       ctx.setLineDash([]);
 
-      // Fetch FFT Data
+      // Fetch FFT Data using preallocated scratch buffers (zero per-frame allocations)
       if (engine.inputAnalyser && engine.outputAnalyser) {
         const fftSize = engine.outputAnalyser.frequencyBinCount;
-        const inputFft = new Float32Array(fftSize);
-        const outputFft = new Float32Array(fftSize);
+        if (!inputFftRef.current || inputFftRef.current.length !== fftSize) {
+          inputFftRef.current = new Float32Array(fftSize);
+        }
+        if (!outputFftRef.current || outputFftRef.current.length !== fftSize) {
+          outputFftRef.current = new Float32Array(fftSize);
+        }
+        const inputFft = inputFftRef.current;
+        const outputFft = outputFftRef.current;
 
         engine.inputAnalyser.getFloatFrequencyData(inputFft);
         engine.outputAnalyser.getFloatFrequencyData(outputFft);

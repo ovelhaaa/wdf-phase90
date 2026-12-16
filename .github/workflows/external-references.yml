@@ -1,0 +1,70 @@
+name: M3/M4 Strict External Reference, ngspice & Faust Validation CI
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/dsp/**'
+      - 'src/validation/**'
+      - 'native/cpp/**'
+      - 'references/**'
+      - 'scripts/run-reference-validation.ts'
+      - 'scripts/run-external-toolchains.ts'
+      - 'scripts/run-native-cpp-validation.ts'
+      - 'scripts/fetch-references.ts'
+
+jobs:
+  validate-external-references:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies reproducibly
+        run: bun install --frozen-lockfile
+
+      - name: Install ngspice & Faust native toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ngspice faust
+
+      - name: Fetch pinned DAFx-24 companion references & verify SHA-256
+        run: npx tsx scripts/fetch-references.ts --strict
+
+      - name: Enforce strict reference manifest & SHA-256 integrity
+        run: npx tsx scripts/inspect-references.ts --strict
+
+      - name: Run automated ngspice Model A & Faust ve.mxrPhase90 cross-validation
+        run: npx tsx scripts/run-external-toolchains.ts --require-toolchains
+
+      - name: Run strict M3.1 external reference regression checks (fails if missing/corrupt/regressed)
+        run: npm run validate:external
+
+      - name: Verify M4 native C++17 core parity against TS core & cached DAFx-24 companion WAVs
+        run: npm run validate:native
+
+      - name: Upload strict external validation reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m3-m4-external-reference-reports
+          path: |
+            reports/m2-reference-manifest.json
+            reports/m2-reference-validation.json
+            reports/m3-regression-report.json
+            reports/m3-ngspice-validation.json
+            reports/m3-faust-validation.json
+            reports/m4-native-cpp-validation.json
+          if-no-files-found: warn

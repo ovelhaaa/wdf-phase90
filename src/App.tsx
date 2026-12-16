@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Gauge,
   AlertTriangle,
+  Cpu,
 } from 'lucide-react';
 
 import {
@@ -35,6 +36,13 @@ import {
   VINTAGE_MUSICAL_PRESET,
   ProfileStatusReport,
 } from './dsp/wdfPhase90';
+import {
+  BypassMode,
+  INPUT_CALIBRATION_PRESETS,
+  InputCalibrationPresetId,
+  TelemetryRateHz,
+} from './audio/parameterContract';
+import { AudioBackendType, RealtimeTelemetrySnapshot } from './audio/phase90WorkletProtocol';
 import { MusicalPreset } from './dsp/musicalPresets';
 import { PedalView } from './components/PedalView';
 import { SoundSourceSelector } from './components/SoundSourceSelector';
@@ -64,20 +72,27 @@ export default function App() {
   const [lfoAmplitude, setLfoAmplitude] = useState(0.15);
   const [lfoDutyCycle, setLfoDutyCycle] = useState(0.65);
 
-  // Modeling profile & JFET model separation (M1.4 / M1.5)
+  // Modeling profile & JFET model separation
   const [profile, setProfile] = useState<ModelingProfile>('vintage_musical');
   const [jfetModel, setJfetModel] = useState<JfetModelType>('smooth_musical');
 
-  // Multi-paper discoveries & hardware parameters
+  // Hardware & musical parameters
   const [biasVoltage, setBiasVoltage] = useState(3.25);
-  const [jfetMatchingSpread, setJfetMatchingSpread] = useState(0.03); // DAFx14 vintage matched set
-  const [lfoShape, setLfoShape] = useState<LfoShapeType>('curved_analog'); // DAFx14 analog RC
-  const [analogWarmth, setAnalogWarmth] = useState(true); // Musical soft saturation
-
-  // JFET parameters
+  const [jfetMatchingSpread, setJfetMatchingSpread] = useState(0.03);
+  const [lfoShape, setLfoShape] = useState<LfoShapeType>('curved_analog');
+  const [analogWarmth, setAnalogWarmth] = useState(true);
   const [jfetParams, setJfetParams] = useState<JFETParams>({ ...DEFAULT_2N5952_PARAMS });
 
-  // Live diagnostics from DSP
+  // M3 Real-Time Architecture Controls & Backend Status
+  const [backendType, setBackendType] = useState<AudioBackendType>(engine.backendType);
+  const [fallbackReason, setFallbackReason] = useState<string | null>(engine.fallbackReason);
+  const [processorErrorNotice, setProcessorErrorNotice] = useState<string | null>(null);
+  const [bypassMode, setBypassMode] = useState<BypassMode>('stateful');
+  const [inputCalibration, setInputCalibration] = useState<InputCalibrationPresetId>('unity_1v_fs');
+  const [telemetryRateHz, setTelemetryRateHz] = useState<TelemetryRateHz>(20);
+  const [rtTelemetry, setRtTelemetry] = useState<RealtimeTelemetrySnapshot>(engine.latestTelemetry);
+
+  // Live diagnostics mirrored from bounded worklet telemetry snapshots (no 60 Hz polling!)
   const [diagnostics, setDiagnostics] = useState<WDFSampleDiagnostics>({
     vin: 0,
     vout: 0,
@@ -106,16 +121,16 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('scope');
   const [micNotice, setMicNotice] = useState<string | null>(null);
 
-  // M2.12 Transparent Audio Path & M2.1.4.4 Profile Canonicality status
+  // M3.6 Transparent Audio Path & Profile Canonicality status
   const [audioPathMode, setAudioPathMode] = useState<AudioPathMode>('listening');
   const [audioTelemetry, setAudioTelemetry] = useState<AudioPathTelemetry>(() =>
-    engine.getAudioPathTelemetry(),
+    engine.getAudioPathTelemetry()
   );
   const [profileStatus, setProfileStatus] = useState<ProfileStatusReport>(() =>
-    engine.wdf.getProfileStatus(),
+    engine.wdf.getProfileStatus()
   );
 
-  // Register engine callbacks & poll diagnostics smoothly via requestAnimationFrame
+  // M3.7 Subscribe to bounded MessagePort telemetry snapshots instead of polling at 60 Hz
   useEffect(() => {
     engine.callbacks = {
       onStateChange: (running, bypassed) => {
@@ -126,47 +141,54 @@ export default function App() {
         setMicNotice(msg);
         setCurrentSource('guitar_riff');
       },
+      onBackendChange: (backend, reason) => {
+        setBackendType(backend);
+        setFallbackReason(reason);
+      },
+      onProcessorError: (code, msg, count) => {
+        setProcessorErrorNotice(`Audio processor error #${count} (${code}): ${msg}`);
+      },
     };
 
-    let animId: number;
-    let lastTime = 0;
-    const pollLoop = (time: number) => {
-      if (time - lastTime > 40) {
-        lastTime = time;
-        if (engine.isRunning) {
-          const diag = engine.wdf.lastDiagnostics;
-          setDiagnostics({
-            vin: diag.vin,
-            vout: diag.vout,
-            voutRawStage3: diag.voutRawStage3,
-            v1: diag.v1,
-            v2: diag.v2,
-            v1Absolute: diag.v1Absolute,
-            v1Relative: diag.v1Relative,
-            v2Absolute: diag.v2Absolute,
-            v2Relative: diag.v2Relative,
-            stageOutputsAbsolute: [...diag.stageOutputsAbsolute],
-            vLfo: diag.vLfo,
-            vgs: diag.vgs,
-            rJfet: [...diag.rJfet],
-            vds: [...diag.vds],
-            breakFreqs: [...diag.breakFreqs],
-            stageVp: [...diag.stageVp],
-            capacitorWaves: {
-              c1WaveB: diag.capacitorWaves.c1WaveB,
-              c2WavesB: [...diag.capacitorWaves.c2WavesB],
-              c3WaveB: diag.capacitorWaves.c3WaveB,
-            },
-          });
-          setAudioTelemetry(engine.getAudioPathTelemetry());
-        }
-      }
-      animId = requestAnimationFrame(pollLoop);
-    };
-    animId = requestAnimationFrame(pollLoop);
+    const unsubscribe = engine.subscribeTelemetry((snap) => {
+      setRtTelemetry(snap);
+      setAudioTelemetry(engine.getAudioPathTelemetry());
+      setDiagnostics((prev) => ({
+        ...prev,
+        v1: snap.v1Absolute,
+        v2: snap.v2Absolute,
+        v1Absolute: snap.v1Absolute,
+        v1Relative: snap.v1Absolute - engine.wdf.Vref,
+        v2Absolute: snap.v2Absolute,
+        v2Relative: snap.v2Relative,
+        vLfo: snap.vLfo,
+        vgs: snap.vgs,
+        rJfet: [...snap.rJfet],
+        vds: [...snap.vds],
+        breakFreqs: [...snap.breakFreqsHz],
+        stageVp: [...engine.wdf.lastDiagnostics.stageVp],
+      }));
+    });
 
-    return () => cancelAnimationFrame(animId);
+    return () => {
+      unsubscribe();
+    };
   }, [engine]);
+
+  // M3.7 Reduce AudioWorklet diagnostic & scope capture work when diagnostic views are closed
+  useEffect(() => {
+    const scopeNeeded = activeTab === 'scope';
+    const diagnosticsNeeded =
+      activeTab === 'scope' ||
+      activeTab === 'spectrum' ||
+      activeTab === 'jfet' ||
+      activeTab === 'lfo';
+    engine.setTelemetryConfig({
+      telemetryRateHz,
+      diagnosticsEnabled: diagnosticsNeeded,
+      scopeEnabled: scopeNeeded,
+    });
+  }, [engine, activeTab, telemetryRateHz]);
 
   const refreshProfileStatus = () => {
     setProfileStatus(engine.wdf.getProfileStatus());
@@ -215,7 +237,10 @@ export default function App() {
     setBiasVoltage(offset);
     setLfoAmplitude(amplitude);
     setLfoDutyCycle(dutyCycle);
-    engine.wdf.setLfoParams(offset, amplitude, dutyCycle);
+    engine.applyPresetConfig(
+      { lfoOffset: offset, lfoAmplitude: amplitude, lfoDutyCycle: dutyCycle },
+      { preserveLfoPhase: true, immediate: false }
+    );
     refreshProfileStatus();
   };
 
@@ -291,9 +316,19 @@ export default function App() {
     setAudioTelemetry(engine.getAudioPathTelemetry());
   };
 
+  const handleBypassModeChange = (mode: BypassMode) => {
+    setBypassMode(mode);
+    engine.setBypassMode(mode);
+  };
+
+  const handleInputCalibrationChange = (presetId: InputCalibrationPresetId) => {
+    setInputCalibration(presetId);
+    engine.setInputCalibration(presetId);
+  };
+
   const handleApplyMusicalPreset = (preset: MusicalPreset) => {
     const cfg = preset.config;
-    engine.applyPresetConfig(cfg);
+    engine.applyPresetConfig(cfg, { preserveLfoPhase: true });
     const snap = engine.wdf.getConfigurationSnapshot();
     setProfile(snap.profile);
     setJfetModel(snap.jfetModel);
@@ -311,6 +346,8 @@ export default function App() {
     refreshProfileStatus();
   };
 
+  const activeFs = rtTelemetry.sampleRate || engine.wdf.fs;
+
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
       {/* Top Navbar */}
@@ -324,7 +361,7 @@ export default function App() {
               <h1 className="text-base font-bold tracking-tight text-white">
                 MXR Phase 90 <span className="text-orange-400 font-mono text-sm">WDF Simulator</span>
               </h1>
-              <span className="bg-orange-500/10 text-orange-400 border border-orange-500/20 text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold">
+              <span className="bg-orange-500/10 text-orange-400 border border-orange-500/20 text-[10px] font-mono px-2 py-0.5 rounded font-semibold">
                 DAFx24
               </span>
             </div>
@@ -334,8 +371,35 @@ export default function App() {
           </div>
         </div>
 
-        {/* Status Indicators & M2.12 Transparent Audio Path */}
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+        {/* Status Indicators & M3.2/M3.6 Real-Time Backend + Monitoring Path */}
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+          {/* Explicit Audio Backend Indicator (never silent fallback) */}
+          <div
+            title={
+              backendType === 'audioworklet'
+                ? 'Primary dedicated AudioWorkletProcessor active on audio thread.'
+                : backendType === 'scriptprocessor_fallback'
+                ? fallbackReason ?? 'Using explicit ScriptProcessorNode fallback.'
+                : 'Audio backend initializes when playback starts (AudioWorklet primary).'
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${
+              backendType === 'audioworklet'
+                ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                : backendType === 'scriptprocessor_fallback'
+                ? 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                : 'bg-zinc-950 text-zinc-400 border-zinc-800'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            <span className="font-semibold">
+              {backendType === 'audioworklet'
+                ? 'AUDIOWORKLET'
+                : backendType === 'scriptprocessor_fallback'
+                ? 'FALLBACK (SPN)'
+                : 'RT READY'}
+            </span>
+          </div>
+
           {profileStatus.effectiveProfile === 'paper_reference_modified' && (
             <div
               title={`Modified from canonical paper_reference: ${profileStatus.divergentParameters.join(', ')}`}
@@ -346,13 +410,13 @@ export default function App() {
             </div>
           )}
 
-          {/* M2.12 Listening vs Analysis Audio Path Toggle */}
+          {/* M3.6 Latency-Safe Listening vs Analysis Mode Toggle */}
           <button
             onClick={handleToggleAudioPathMode}
             title={
               audioPathMode === 'listening'
-                ? 'Listening Mode: Safety DynamicsCompressorNode limiter active. Click to switch to transparent Analysis Mode (limiter bypassed, -6 dB safe monitor attenuation).'
-                : 'Analysis Mode: DynamicsCompressorNode BYPASSED for unmodified WDF output monitoring (-6 dB safe monitor attenuation). Click to restore Listening Mode.'
+                ? 'Listening Mode: Configurable DynamicsCompressorNode monitoring protection active (not a guaranteed brickwall limiter). Switches to Analysis via latency-safe zero-overlap ramp.'
+                : 'Analysis Mode: DynamicsCompressorNode BYPASSED for raw WDF monitoring (-6 dB safe monitor attenuation). Switches via latency-safe zero-overlap ramp.'
             }
             className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all ${
               audioPathMode === 'analysis'
@@ -366,11 +430,11 @@ export default function App() {
               <Gauge className="w-3.5 h-3.5 text-cyan-400" />
             )}
             <span className="font-semibold">
-              {audioPathMode === 'listening' ? 'LISTENING (LIM ON)' : 'ANALYSIS (LIM BYP)'}
+              {audioPathMode === 'listening' ? 'LISTENING (DYN PROT)' : 'ANALYSIS (RAW DSP)'}
             </span>
           </button>
 
-          {/* Raw Peak / Limiter GR Telemetry */}
+          {/* Raw Peak / Protection GR Telemetry */}
           {audioPathMode === 'analysis' ? (
             <button
               onClick={handleResetClipCounter}
@@ -391,7 +455,7 @@ export default function App() {
             </button>
           ) : (
             <div className="hidden lg:flex items-center gap-1.5 bg-zinc-950 px-2.5 py-1.5 rounded-lg border border-zinc-800">
-              <span className="text-zinc-500">LIM GR:</span>
+              <span className="text-zinc-500">PROT GR:</span>
               <span className="text-zinc-300 font-semibold">
                 {audioTelemetry.limiterReductionDb.toFixed(1)} dB
               </span>
@@ -400,7 +464,7 @@ export default function App() {
 
           <div className="hidden xl:flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-lg border border-zinc-800">
             <span className="text-zinc-500">FS:</span>
-            <span className="text-zinc-300 font-semibold">{engine.wdf.fs} Hz</span>
+            <span className="text-zinc-300 font-semibold">{activeFs} Hz</span>
           </div>
 
           <div className="flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-lg border border-zinc-800">
@@ -439,6 +503,30 @@ export default function App() {
           </a>
         </div>
       </header>
+
+      {/* Explicit Fallback Notice Banner (M3.2: never silent) */}
+      {backendType === 'scriptprocessor_fallback' && fallbackReason && (
+        <div className="bg-amber-950/70 border-b border-amber-500/40 text-amber-200 px-4 py-2 text-xs font-mono flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{fallbackReason}</span>
+        </div>
+      )}
+
+      {/* Processor Error Banner (M3.2) */}
+      {processorErrorNotice && (
+        <div className="bg-rose-950/80 border-b border-rose-500/40 text-rose-200 px-4 py-2 text-xs font-mono flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+            <span>{processorErrorNotice}</span>
+          </div>
+          <button
+            onClick={() => setProcessorErrorNotice(null)}
+            className="text-rose-300 hover:text-white underline text-[11px] ml-4 font-bold"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Mic Permission Banner */}
       {micNotice && (
@@ -500,6 +588,85 @@ export default function App() {
             onPlayToggle={handleTogglePlay}
             onSelectSource={handleSourceSelect}
           />
+
+          {/* M3.4 / M3.5 / M3.7 Compact Real-Time Engine Controls */}
+          <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-3.5 font-mono text-[11px] space-y-2.5">
+            <div className="flex items-center justify-between text-zinc-300 font-bold text-[10px] uppercase tracking-wider border-b border-zinc-800 pb-1.5">
+              <span>Real-Time Engine Settings (M3)</span>
+              <span className="text-zinc-500 font-normal">
+                Quantum: {rtTelemetry.renderQuantumSize} samp · Mono Reference
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className="text-[10px] text-zinc-400 block mb-1">
+                  Input Calibration (dBFS → V)
+                </label>
+                <select
+                  value={inputCalibration}
+                  onChange={(e) =>
+                    handleInputCalibrationChange(e.target.value as InputCalibrationPresetId)
+                  }
+                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-zinc-200 text-[10px]"
+                >
+                  {INPUT_CALIBRATION_PRESETS.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-end gap-2">
+                <div className="flex-1">
+                  <label className="text-[10px] text-zinc-400 block mb-1">Bypass Mode</label>
+                  <select
+                    value={bypassMode}
+                    onChange={(e) => handleBypassModeChange(e.target.value as BypassMode)}
+                    className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-zinc-200 text-[10px]"
+                  >
+                    <option value="stateful">Stateful (Phase Cont.)</option>
+                    <option value="cpu_saving">CPU-Saving (Suspend)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] text-zinc-400 block mb-1">Telemetry</label>
+                  <select
+                    value={telemetryRateHz}
+                    onChange={(e) =>
+                      setTelemetryRateHz(parseInt(e.target.value, 10) as TelemetryRateHz)
+                    }
+                    className="bg-zinc-950 border border-zinc-700 rounded-lg px-2 py-1 text-zinc-200 text-[10px]"
+                  >
+                    <option value={10}>10 Hz</option>
+                    <option value={20}>20 Hz</option>
+                    <option value={30}>30 Hz</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-zinc-400 pt-1 border-t border-zinc-800/80">
+              <span>
+                Notches: <strong className="text-amber-300">{rtTelemetry.estimatedNotchLowHz.toFixed(0)} Hz</strong> /{' '}
+                <strong className="text-cyan-300">{rtTelemetry.estimatedNotchHighHz.toFixed(0)} Hz</strong>
+              </span>
+              <span>
+                Out RMS: <strong className="text-zinc-200">{rtTelemetry.outputRms.toFixed(3)}V</strong> ·
+                Non-Finite: <strong className={rtTelemetry.nonFiniteInputCount + rtTelemetry.nonFiniteOutputCount > 0 ? 'text-rose-400' : 'text-emerald-400'}>{rtTelemetry.nonFiniteInputCount + rtTelemetry.nonFiniteOutputCount}</strong>
+              </span>
+              {rtTelemetry.timing.timingAvailable && (
+                <span>
+                  DSP Load:{' '}
+                  <strong className="text-emerald-300">
+                    {rtTelemetry.timing.avgMs.toFixed(2)} ms ({rtTelemetry.timing.budgetUtilizationPct.toFixed(1)}%)
+                  </strong>
+                </span>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Right Column: Scientific Visualizer & DSP Explorer (7 Cols on XL) */}
@@ -587,7 +754,7 @@ export default function App() {
               }`}
             >
               <GitCompare className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Reference Lab (M2)</span>
+              <span>Reference Lab (M3)</span>
             </button>
           </div>
 
@@ -609,8 +776,9 @@ export default function App() {
               <JfetExplorer
                 jfetParams={jfetParams}
                 onUpdateParams={(p) => {
-                  setJfetParams((prev) => ({ ...prev, ...p }));
-                  engine.wdf.setJFETParams(p);
+                  const next = { ...jfetParams, ...p };
+                  setJfetParams(next);
+                  engine.applyPresetConfig({ jfetParams: next }, { preserveLfoPhase: true });
                   refreshProfileStatus();
                 }}
                 currentVgs={diagnostics.vgs}
@@ -666,7 +834,7 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-zinc-900 bg-zinc-950 py-3 px-6 text-center text-xs font-mono text-zinc-500">
-        MXR Phase 90 Virtual Analog Simulation · Faithful digital representation of 1974 vintage analog guitar pedal
+        MXR Phase 90 Virtual Analog Simulation · AudioWorklet Real-Time WDF Engine (M3)
       </footer>
     </div>
   );

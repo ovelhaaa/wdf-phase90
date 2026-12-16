@@ -1,0 +1,382 @@
+{
+  "schemaVersion": "4.0.0",
+  "generatedAt": "2026-12-16T22:08:04.903Z",
+  "status": "pass",
+  "compiler": {
+    "version": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "strictFlags": "-std=c++17 -O3 -ffp-contract=off -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
+    "fastFlags": "-std=c++17 -O3 -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
+    "noExceptionsVerified": true,
+    "noRttiVerified": true,
+    "zeroHeapAllocationsCore": true
+  },
+  "instanceFootprint": {
+    "sizeofBytes": 1040,
+    "limitBytes": 2048,
+    "fitsMcuDtcmBudget": true
+  },
+  "selfTest": {
+    "strict": {
+      "selfTest": "pass",
+      "sizeofBytes": 1040,
+      "goldenVectorsPassed": 8
+    },
+    "fast": {
+      "selfTest": "pass",
+      "sizeofBytes": 1040,
+      "goldenVectorsPassed": 8
+    }
+  },
+  "parityToleranceMaxAbsError": 1e-12,
+  "parityResults": [
+    {
+      "id": "paper_ref_44100_sine",
+      "sampleRate": 44100,
+      "samples": 44100,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 44100,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      },
+      "fastFma": {
+        "exactBitMatches": 44100,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      }
+    },
+    {
+      "id": "paper_ref_48000_chirp",
+      "sampleRate": 48000,
+      "samples": 48000,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 48000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      },
+      "fastFma": {
+        "exactBitMatches": 48000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      }
+    },
+    {
+      "id": "paper_ref_96000_dafx24_raw",
+      "sampleRate": 96000,
+      "samples": 96000,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 96000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      },
+      "fastFma": {
+        "exactBitMatches": 96000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      }
+    },
+    {
+      "id": "paper_ref_frozen_lfo_48000",
+      "sampleRate": 48000,
+      "samples": 16384,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 16384,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      },
+      "fastFma": {
+        "exactBitMatches": 16384,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      }
+    },
+    {
+      "id": "smooth_musical_48000_noise",
+      "sampleRate": 48000,
+      "samples": 48000,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 46360,
+        "maxAbsError": 2.55351295663786e-15,
+        "rmse": 1.7941566890228652e-16,
+        "snrDb": 300.67
+      },
+      "fastFma": {
+        "exactBitMatches": 46360,
+        "maxAbsError": 2.55351295663786e-15,
+        "rmse": 1.7941566890228652e-16,
+        "snrDb": 300.67
+      }
+    },
+    {
+      "id": "vintage_musical_feedback_spread_48000",
+      "sampleRate": 48000,
+      "samples": 48000,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 31187,
+        "maxAbsError": 4.801714581503802e-15,
+        "rmse": 6.944172624229158e-16,
+        "snrDb": 290.78
+      },
+      "fastFma": {
+        "exactBitMatches": 31187,
+        "maxAbsError": 4.801714581503802e-15,
+        "rmse": 6.944172624229158e-16,
+        "snrDb": 290.78
+      }
+    },
+    {
+      "id": "two_stage_48000",
+      "sampleRate": 48000,
+      "samples": 24000,
+      "passed": true,
+      "strictIeee": {
+        "exactBitMatches": 24000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      },
+      "fastFma": {
+        "exactBitMatches": 24000,
+        "maxAbsError": 0,
+        "rmse": 0,
+        "snrDb": 320
+      }
+    }
+  ],
+  "companionNativeChecks": [
+    {
+      "exampleId": "example1",
+      "lfoRateHz": 0.365,
+      "tsVsCppMaxAbsError": 0,
+      "tsVsCppExactBitMatches": 414158,
+      "tsVsCppTotalSamples": 414158,
+      "cppVsAuthorsWdfAlignedSnrDb": 64.458,
+      "cppVsAuthorsWdfRawSnrDb": 64.3482,
+      "cppVsLtspiceAlignedSnrDb": 28.2947,
+      "guardrailWithoutLfoSweep": {
+        "authorsWdfPassed": true,
+        "ltspicePassed": true
+      },
+      "passed": true
+    },
+    {
+      "exampleId": "example2",
+      "lfoRateHz": 1.925,
+      "tsVsCppMaxAbsError": 0,
+      "tsVsCppExactBitMatches": 414158,
+      "tsVsCppTotalSamples": 414158,
+      "cppVsAuthorsWdfAlignedSnrDb": 63.0265,
+      "cppVsAuthorsWdfRawSnrDb": 63.0123,
+      "cppVsLtspiceAlignedSnrDb": 31.6946,
+      "guardrailWithoutLfoSweep": {
+        "authorsWdfPassed": true,
+        "ltspicePassed": true
+      },
+      "passed": true
+    },
+    {
+      "exampleId": "example3",
+      "lfoRateHz": 7.675,
+      "tsVsCppMaxAbsError": 0,
+      "tsVsCppExactBitMatches": 414158,
+      "tsVsCppTotalSamples": 414158,
+      "cppVsAuthorsWdfAlignedSnrDb": 51.8401,
+      "cppVsAuthorsWdfRawSnrDb": 51.84,
+      "cppVsLtspiceAlignedSnrDb": 36.8378,
+      "guardrailWithoutLfoSweep": {
+        "authorsWdfPassed": false,
+        "ltspicePassed": true
+      },
+      "passed": true
+    }
+  ],
+  "nativeBenchmarkFastO3": {
+    "sizeofBytes": 1040,
+    "quantumSize": 128,
+    "quantaMeasured": 4000,
+    "scenarios": [
+      {
+        "id": "paper_reference_44100",
+        "sampleRate": 44100,
+        "budgetMs": 2.9025,
+        "avgMs": 0.016498,
+        "medianMs": 0.013208,
+        "p95Ms": 0.020377,
+        "p99Ms": 0.068281,
+        "maxMs": 3.05348,
+        "budgetUtilizationPct": 0.5684,
+        "samplesPerSec": 7758316,
+        "realtimeFactor": 175.93
+      },
+      {
+        "id": "paper_reference_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.015086,
+        "medianMs": 0.013067,
+        "p95Ms": 0.018012,
+        "p99Ms": 0.075268,
+        "maxMs": 0.381107,
+        "budgetUtilizationPct": 0.5657,
+        "samplesPerSec": 8484692,
+        "realtimeFactor": 176.76
+      },
+      {
+        "id": "paper_reference_96000",
+        "sampleRate": 96000,
+        "budgetMs": 1.3333,
+        "avgMs": 0.015092,
+        "medianMs": 0.013212,
+        "p95Ms": 0.017313,
+        "p99Ms": 0.069535,
+        "maxMs": 0.483149,
+        "budgetUtilizationPct": 1.1319,
+        "samplesPerSec": 8481059,
+        "realtimeFactor": 88.34
+      },
+      {
+        "id": "smooth_musical_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.023054,
+        "medianMs": 0.025053,
+        "p95Ms": 0.028415,
+        "p99Ms": 0.054225,
+        "maxMs": 0.272149,
+        "budgetUtilizationPct": 0.8645,
+        "samplesPerSec": 5552287,
+        "realtimeFactor": 115.67
+      },
+      {
+        "id": "vintage_musical_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.027489,
+        "medianMs": 0.025714,
+        "p95Ms": 0.04333,
+        "p99Ms": 0.107253,
+        "maxMs": 0.464388,
+        "budgetUtilizationPct": 1.0308,
+        "samplesPerSec": 4656359,
+        "realtimeFactor": 97.01
+      },
+      {
+        "id": "vintage_musical_96000",
+        "sampleRate": 96000,
+        "budgetMs": 1.3333,
+        "avgMs": 0.026153,
+        "medianMs": 0.02573,
+        "p95Ms": 0.036359,
+        "p99Ms": 0.076973,
+        "maxMs": 0.608596,
+        "budgetUtilizationPct": 1.9614,
+        "samplesPerSec": 4894352,
+        "realtimeFactor": 50.98
+      }
+    ],
+    "sinkChecksum": -4011.444
+  },
+  "nativeBenchmarkStrictIeee": {
+    "sizeofBytes": 1040,
+    "quantumSize": 128,
+    "quantaMeasured": 4000,
+    "scenarios": [
+      {
+        "id": "paper_reference_44100",
+        "sampleRate": 44100,
+        "budgetMs": 2.9025,
+        "avgMs": 0.019308,
+        "medianMs": 0.013145,
+        "p95Ms": 0.033024,
+        "p99Ms": 0.08702,
+        "maxMs": 6.199663,
+        "budgetUtilizationPct": 0.6652,
+        "samplesPerSec": 6629282,
+        "realtimeFactor": 150.32
+      },
+      {
+        "id": "paper_reference_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.017285,
+        "medianMs": 0.01324,
+        "p95Ms": 0.037588,
+        "p99Ms": 0.10172,
+        "maxMs": 1.216392,
+        "budgetUtilizationPct": 0.6482,
+        "samplesPerSec": 7405347,
+        "realtimeFactor": 154.28
+      },
+      {
+        "id": "paper_reference_96000",
+        "sampleRate": 96000,
+        "budgetMs": 1.3333,
+        "avgMs": 0.01621,
+        "medianMs": 0.013851,
+        "p95Ms": 0.018331,
+        "p99Ms": 0.074897,
+        "maxMs": 1.444577,
+        "budgetUtilizationPct": 1.2157,
+        "samplesPerSec": 7896430,
+        "realtimeFactor": 82.25
+      },
+      {
+        "id": "smooth_musical_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.024527,
+        "medianMs": 0.025103,
+        "p95Ms": 0.031322,
+        "p99Ms": 0.058934,
+        "maxMs": 1.505764,
+        "budgetUtilizationPct": 0.9198,
+        "samplesPerSec": 5218798,
+        "realtimeFactor": 108.72
+      },
+      {
+        "id": "vintage_musical_48000",
+        "sampleRate": 48000,
+        "budgetMs": 2.6667,
+        "avgMs": 0.030117,
+        "medianMs": 0.025676,
+        "p95Ms": 0.038754,
+        "p99Ms": 0.123303,
+        "maxMs": 4.071068,
+        "budgetUtilizationPct": 1.1294,
+        "samplesPerSec": 4250161,
+        "realtimeFactor": 88.55
+      },
+      {
+        "id": "vintage_musical_96000",
+        "sampleRate": 96000,
+        "budgetMs": 1.3333,
+        "avgMs": 0.025321,
+        "medianMs": 0.025684,
+        "p95Ms": 0.029269,
+        "p99Ms": 0.07224,
+        "maxMs": 0.251348,
+        "budgetUtilizationPct": 1.8991,
+        "samplesPerSec": 5055042,
+        "realtimeFactor": 52.66
+      }
+    ],
+    "sinkChecksum": -4011.444
+  },
+  "disclaimers": [
+    "Host native C++17 benchmarks reflect x86_64 Linux execution with g++ -O3.",
+    "Do NOT extrapolate desktop x86_64 C++ throughput linearly to embedded MCUs (STM32H743, RP2350, ESP32-S3, ESP32-P4); measure real cycles/sample directly on target silicon in M6."
+  ]
+}

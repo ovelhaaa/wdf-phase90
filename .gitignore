@@ -7,3 +7,4 @@ coverage/
 .env*
 !.env.example
 references/cache/
+native/build/

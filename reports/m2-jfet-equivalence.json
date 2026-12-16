@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-16T19:28:22.935Z",
+  "schemaVersion": "3.0.0",
+  "generatedAt": "2026-12-16T21:35:31.883Z",
   "gridPointsEvaluated": 10201,
   "paperReference": {
     "exactBitMatches": 10201,
@@ -11,6 +11,109 @@
     "exactBitMatches": 10201,
     "maxAbsDiffSiemens": 0,
     "bitIdentical": true
+  },
+  "independentGoldenVectors": {
+    "total": 8,
+    "passed": 8,
+    "allPassed": true,
+    "vectors": [
+      {
+        "id": "paper_cutoff_forward",
+        "model": "paper_reference",
+        "vgs": -2.2,
+        "vds": 0.3,
+        "expectedRegion": "cutoff",
+        "actualRegion": "cutoff",
+        "expectedConductanceS": 1e-8,
+        "actualConductanceS": 1e-8,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_cutoff_reverse",
+        "model": "paper_reference",
+        "vgs": -2.3,
+        "vds": -0.2,
+        "expectedRegion": "cutoff",
+        "actualRegion": "cutoff",
+        "expectedConductanceS": 1e-8,
+        "actualConductanceS": 1e-8,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_forward_ohmic_center",
+        "model": "paper_reference",
+        "vgs": -1.85,
+        "vds": 0.05,
+        "expectedRegion": "forward_ohmic",
+        "actualRegion": "forward_ohmic",
+        "expectedConductanceS": 0.0003837679214364948,
+        "actualConductanceS": 0.0003837679214364948,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_forward_ohmic_zero_vds",
+        "model": "paper_reference",
+        "vgs": -1.85,
+        "vds": 0,
+        "expectedRegion": "forward_ohmic",
+        "actualRegion": "forward_ohmic",
+        "expectedConductanceS": 0.0004493917282683232,
+        "actualConductanceS": 0.0004493917282683232,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_forward_saturation",
+        "model": "paper_reference",
+        "vgs": -1.85,
+        "vds": 0.5,
+        "expectedRegion": "forward_saturation",
+        "actualRegion": "forward_saturation",
+        "expectedConductanceS": 0.00007699967750495094,
+        "actualConductanceS": 0.00007699967750495094,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_reverse_ohmic",
+        "model": "paper_reference",
+        "vgs": -1.85,
+        "vds": -0.1,
+        "expectedRegion": "reverse_ohmic",
+        "actualRegion": "reverse_ohmic",
+        "expectedConductanceS": 0.000581025135532622,
+        "actualConductanceS": 0.000581025135532622,
+        "relativeError": 0,
+        "passed": true
+      },
+      {
+        "id": "paper_reverse_saturation",
+        "model": "paper_reference",
+        "vgs": -2.05,
+        "vds": -0.25,
+        "expectedRegion": "reverse_saturation",
+        "actualRegion": "reverse_saturation",
+        "expectedConductanceS": 0.0002569671361608602,
+        "actualConductanceS": 0.00025696713616086035,
+        "relativeError": 6.328837543296582e-16,
+        "passed": true
+      },
+      {
+        "id": "smooth_musical_center",
+        "model": "smooth_musical",
+        "vgs": -1.85,
+        "vds": 0.1,
+        "expectedRegion": "smooth_softplus",
+        "actualRegion": "smooth_softplus",
+        "expectedConductanceS": 0.00044973523413335755,
+        "actualConductanceS": 0.00044973523413335706,
+        "relativeError": 1.0848404585392243e-15,
+        "passed": true
+      }
+    ]
   },
   "fullCircuitSampleVsBlockF64": [
     {
@@ -26,5 +129,5 @@
       "maxAbsDiff": 0
     }
   ],
-  "note": "Confirms computeJfetConductance* and evaluateJfet* share the exact single-source scalar formula without rounding drift."
+  "note": "Confirms both single-source scalar/object bit-identity AND agreement against independent analytically derived 2N5952 Shichman-Hodges golden vectors across all 5 operating regions."
 }

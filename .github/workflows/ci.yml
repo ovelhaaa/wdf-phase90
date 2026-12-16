@@ -1,4 +1,4 @@
-name: M1/M2 DSP, Scientific Validation & Web CI
+name: M1-M4 Offline-Safe DSP, Native C++, Real-Time & Browser AudioWorklet CI
 
 on:
   push:
@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  validate:
+  validate-offline:
     runs-on: ubuntu-latest
 
     steps:
@@ -27,8 +27,11 @@ jobs:
       - name: Type-check (lint)
         run: npm run lint
 
-      - name: Run M1 + M2 DSP & validation test suite
-        run: npm run test:dsp
+      - name: Run full M1 + M2 + M3 + M4 DSP & Real-Time test suite
+        run: npm run test:all
+
+      - name: Build & verify M4 native C++17 (-fno-exceptions -fno-rtti) parity & throughput
+        run: npm run validate:native
 
       - name: Run M1 DSP benchmark & conditioning report
         run: npm run benchmark:dsp
@@ -36,20 +39,62 @@ jobs:
       - name: Inspect reference manifest (offline-safe)
         run: npm run references:inspect
 
-      - name: Run M2 offline-safe scientific validation suite
+      - name: Run M2/M3 offline-safe validation & RT quantum benchmarks
         run: npm run validate:all
 
-      - name: Build web application
+      - name: Build production web bundle (including AudioWorklet & Web Worker)
         run: npm run build
+
+      - name: Verify compiled AudioWorklet & Web Worker production bundles
+        run: npm run test:browser
 
       - name: Upload validation report artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m1-m2-validation-reports
+          name: m1-m4-offline-validation-reports
           path: |
             reports/m1-benchmark-report.json
             reports/m2-*.json
+            reports/m3-*.json
+            reports/m4-*.json
             baselines/m1-baseline-pre-fix.json
             baselines/m1-baseline-post-fix.json
+          if-no-files-found: warn
+
+  browser-audioworklet:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install project dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build production web bundle
+        run: npm run build
+
+      - name: Install Playwright & Chromium for live AudioWorklet audio-thread verification
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Execute live Chromium AudioWorklet verification (root + /wdf-phase90/ subpath)
+        run: npx tsx scripts/test-playwright-audioworklet.ts --require-browser
+
+      - name: Upload live Chromium AudioWorklet report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m3-browser-audioworklet-live-report
+          path: reports/m3-browser-audioworklet-live.json
           if-no-files-found: warn

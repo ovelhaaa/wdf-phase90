@@ -1,8 +1,8 @@
 {
-  "schemaVersion": "2.0.0",
+  "schemaVersion": "3.0.0",
   "project": "wdf-phase90",
   "updatedAt": "2026-12-16T00:00:00.000Z",
-  "licensingPolicy": "External third-party audio and upstream code snapshots are fetched locally into gitignored references/cache/ and are never redistributed in Git. Local idealized SPICE netlist and Faust test harness are original M2 project files.",
+  "licensingPolicy": "External third-party audio and upstream code snapshots are fetched locally into gitignored references/cache/ and are never redistributed in Git. Local idealized SPICE netlist and Faust test harness are original project files.",
   "entries": [
     {
       "id": "polimi_example1_dry",
@@ -15,15 +15,15 @@
       "license": "Academic supplementary material (no explicit redistribution license on WAV; fetch locally only, do not commit)",
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example1.wav",
-      "sha256Expected": null,
+      "sha256Expected": "446f6b32c2ef08f080286bf3b1f6142eb9e2c5f691bc02cda36a94bfb22d3b2a",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page (verify RMS/peak via inspect)"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 0.365,
@@ -49,15 +49,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example1_ltspice.wav",
       "pairedDryInputId": "polimi_example1_dry",
-      "sha256Expected": null,
+      "sha256Expected": "89676a2ef5ee2b0c0e8d5d455bf24aba00e731cac8c7ac0e69874872234aa889",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
         "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page (verify RMS/peak via inspect)"
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (mono 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 0.365,
@@ -83,15 +83,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example1_ours.wav",
       "pairedDryInputId": "polimi_example1_dry",
-      "sha256Expected": null,
+      "sha256Expected": "80c80bab698aaa5717d71cb428780e2dc17340482998df6db55d5a71ca895657",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 0.365,
@@ -116,15 +116,15 @@
       "license": "Academic supplementary material (fetch locally only, do not commit)",
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example2.wav",
-      "sha256Expected": null,
+      "sha256Expected": "7e1d66f6497be50b4ece5b06803387bcdf1b9b759dbae04d376694c1c84f8069",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 1.925,
@@ -149,15 +149,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example2_ltspice.wav",
       "pairedDryInputId": "polimi_example2_dry",
-      "sha256Expected": null,
+      "sha256Expected": "971027b14f34ce71b544dbc58811e148e27a4be959ff5040ced03e6b77db08cf",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
         "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (mono 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 1.925,
@@ -182,15 +182,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example2_ours.wav",
       "pairedDryInputId": "polimi_example2_dry",
-      "sha256Expected": null,
+      "sha256Expected": "85f9ac4c2cff23cba283810328a0b902c07cc394d3aec4320b15deaeeed2a0eb",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 1.925,
@@ -214,15 +214,15 @@
       "license": "Academic supplementary material (fetch locally only, do not commit)",
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example3.wav",
-      "sha256Expected": null,
+      "sha256Expected": "d11c53e75725214bbde7729bb85456b26ba134a3368b50d9523be29f0628f837",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 7.675,
@@ -247,15 +247,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example3_ltspice.wav",
       "pairedDryInputId": "polimi_example3_dry",
-      "sha256Expected": null,
+      "sha256Expected": "1427301263fb3c3c7f7ac14587d10d7248074061345bb53bc79d4b72aa4618ed",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
         "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (mono 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 7.675,
@@ -280,15 +280,15 @@
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/example3_ours.wav",
       "pairedDryInputId": "polimi_example3_dry",
-      "sha256Expected": null,
+      "sha256Expected": "6e4795a2d6dbf93aced755902046f7f3bd1536ab1ff2df79a18a71d10ca95dd7",
       "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
       "audio": {
         "format": "WAV",
         "sampleRate": 44100,
-        "channels": 1,
-        "bitsPerSample": null,
-        "durationSec": null,
-        "normalization": "As published on companion page"
+        "channels": 2,
+        "bitsPerSample": 16,
+        "durationSec": 9.3913,
+        "normalization": "As published on companion page (dual-mono stereo 16-bit PCM)"
       },
       "experiment": {
         "lfoRateHz": 7.675,
@@ -312,7 +312,7 @@
       "license": "MIT License (source code); prebuilt JUCE plugin is CC BY-NC 4.0",
       "redistributableInGit": false,
       "localPath": "references/cache/polimi/main.m",
-      "sha256Expected": null,
+      "sha256Expected": "af3393582b3b4ed55c1337bec2e99e0d23692443f04931c709d819229d526862",
       "referenceVersion": "main branch (2024)",
       "audio": {
         "format": "MATLAB .m",
@@ -344,7 +344,7 @@
       "license": "Apache-2.0 (project file)",
       "redistributableInGit": true,
       "localPath": "references/spice/mxr_phase90_ideal.cir",
-      "sha256Expected": null,
+      "sha256Expected": "fd46ffce445cfb9f4b0483bfa848a1d9fd7763e6c9b30388a55027b397f52bae",
       "referenceVersion": "M2.7 Model A",
       "audio": {
         "format": "SPICE .cir",
@@ -376,7 +376,7 @@
       "license": "MIT License (declared on mxrPhase90 in vaeffects.lib)",
       "redistributableInGit": true,
       "localPath": "references/faust/mxr_phase90_ref.dsp",
-      "sha256Expected": null,
+      "sha256Expected": "faa4724bfbfefcf4687fdb2a5cf84f12c453d9c6f8dd853cdee5457c2d25f5c1",
       "referenceVersion": "faustlibraries master (ve.mxrPhase90)",
       "audio": {
         "format": "Faust .dsp",

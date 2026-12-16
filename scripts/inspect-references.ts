@@ -1,10 +1,10 @@
 /**
- * M2.2 Reference Dataset Inspector (`npm run references:inspect`)
+ * M2.2 / M3.1 Reference Dataset Inspector (`npm run references:inspect`)
  *
  * Inspects references/manifest.json, checks local availability, computes SHA-256
- * hashes, parses WAV headers (sample rate, bit depth, channels, duration), probes
- * local external toolchain availability (ngspice, faust, bun, g++), and writes
- * reports/m2-reference-manifest.json.
+ * hashes, enforces pinned integrity checks (SHA-256, sample rate, channels, bit
+ * depth, duration, paired dry input identity), probes local external toolchains
+ * (node, bun, g++, ngspice, faust, chromium), and writes reports/m2-reference-manifest.json.
  */
 
 import { createHash } from 'node:crypto';
@@ -18,6 +18,10 @@ import {
   ReferenceManifest,
   validateManifestSchema,
 } from '../src/validation/referenceDataset';
+import {
+  ReferenceIntegrityResult,
+  verifyReferenceEntryIntegrity,
+} from '../src/validation/regressionThresholds';
 import { decodeWavBuffer } from '../src/validation/wavCodec';
 import { computeSignalStats } from '../src/validation/waveformMetrics';
 
@@ -34,6 +38,7 @@ function probeTool(cmd: string): { available: boolean; path: string | null } {
 
 export function inspectReferences(): {
   schemaErrors: string[];
+  integrityFailures: ReferenceIntegrityResult[];
   toolchains: Record<string, { available: boolean; path: string | null }>;
   entries: InspectedReferenceEntry[];
   summary: Record<ReferenceAvailabilityStatus, number>;
@@ -49,6 +54,11 @@ export function inspectReferences(): {
     gpp: probeTool('g++'),
     ngspice: probeTool('ngspice'),
     faust: probeTool('faust'),
+    chromium: probeTool('chromium').available
+      ? probeTool('chromium')
+      : probeTool('chromium-browser').available
+      ? probeTool('chromium-browser')
+      : probeTool('google-chrome'),
   };
 
   const summary: Record<ReferenceAvailabilityStatus, number> = {
@@ -58,6 +68,8 @@ export function inspectReferences(): {
     unavailable_tool: 0,
     unavailable_no_public_dataset: 0,
   };
+
+  const integrityFailures: ReferenceIntegrityResult[] = [];
 
   const inspected: InspectedReferenceEntry[] = manifest.entries.map((entry) => {
     const notes: string[] = [];
@@ -102,8 +114,21 @@ export function inspectReferences(): {
             normalization: `peak=${stats.peakAbs.toFixed(4)} FS, rms=${stats.rms.toFixed(4)} FS, dc=${stats.dcOffset.toExponential(2)}`,
           };
         } catch (err) {
-          notes.push(`WAV decode warning: ${err instanceof Error ? err.message : String(err)}`);
+          notes.push(`WAV decode error: ${err instanceof Error ? err.message : String(err)}`);
         }
+      }
+
+      const integrity = verifyReferenceEntryIntegrity(
+        entry,
+        sha256Actual,
+        detectedAudio,
+        manifest.entries
+      );
+      if (!integrity.valid) {
+        integrityFailures.push(integrity);
+        notes.push(...integrity.errors.map((e) => `INTEGRITY FAILURE: ${e}`));
+      } else {
+        notes.push('SHA-256 and manifest metadata verified.');
       }
     } else {
       status = 'not_fetched';
@@ -125,9 +150,10 @@ export function inspectReferences(): {
   });
 
   const report = {
-    schemaVersion: '2.0.0',
+    schemaVersion: '3.0.0',
     generatedAt: new Date().toISOString(),
     schemaErrors,
+    integrityFailures,
     toolchains,
     summary,
     entries: inspected,
@@ -137,21 +163,37 @@ export function inspectReferences(): {
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(report, null, 2) + '\n', 'utf-8');
 
-  return { schemaErrors, toolchains, entries: inspected, summary };
+  return { schemaErrors, integrityFailures, toolchains, entries: inspected, summary };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  const strict = process.argv.includes('--strict');
   const res = inspectReferences();
-  console.log('=== M2 Reference Dataset Inspection ===');
+  console.log('=== M3 Reference Dataset Inspection ===');
   console.log(
-    `Toolchains: node=${res.toolchains.node.available} | bun=${res.toolchains.bun.available} | g++=${res.toolchains.gpp.available} | ngspice=${res.toolchains.ngspice.available} | faust=${res.toolchains.faust.available}`
+    `Toolchains: node=${res.toolchains.node.available} | bun=${res.toolchains.bun.available} | g++=${res.toolchains.gpp.available} | ngspice=${res.toolchains.ngspice.available} | faust=${res.toolchains.faust.available} | chromium=${res.toolchains.chromium.available}`
   );
   console.log('Availability summary:', res.summary);
   for (const e of res.entries) {
+    const hashFlag =
+      e.sha256Match === true ? 'SHA256:OK' : e.sha256Match === false ? 'SHA256:MISMATCH' : 'SHA256:N/A';
     const audioStr = e.detectedAudio
-      ? ` [${e.detectedAudio.format} ${e.detectedAudio.sampleRate}Hz ${e.detectedAudio.channels}ch ${e.detectedAudio.durationSec}s | ${e.detectedAudio.normalization}]`
+      ? ` [${e.detectedAudio.format} ${e.detectedAudio.sampleRate}Hz ${e.detectedAudio.channels}ch ${e.detectedAudio.durationSec}s]`
       : '';
-    console.log(`- [${e.status}] (Cat ${e.category}) ${e.id}${audioStr}`);
+    console.log(`- [${e.status}] (${hashFlag}, Cat ${e.category}) ${e.id}${audioStr}`);
+  }
+  if (res.integrityFailures.length > 0) {
+    console.error(`INTEGRITY FAILURES (${res.integrityFailures.length}):`);
+    for (const f of res.integrityFailures) {
+      console.error(`  - ${f.id}: ${f.errors.join('; ')}`);
+    }
+    process.exitCode = 1;
+  }
+  if (strict && (res.summary.not_fetched > 0 || res.schemaErrors.length > 0)) {
+    console.error(
+      `Strict mode failed: not_fetched=${res.summary.not_fetched}, schemaErrors=${res.schemaErrors.length}`
+    );
+    process.exitCode = 1;
   }
   console.log('Saved report to reports/m2-reference-manifest.json');
 }

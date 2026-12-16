@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-16T19:28:19.952Z",
+  "generatedAt": "2026-12-16T21:33:20.420Z",
   "nodeVersion": "v22.24.0",
   "paperReportedMetrics": {
     "source": "Giampiccolo et al., DAFx-24 Section 5 (WDF MATLAB vs LTspice)",
@@ -43,9 +43,9 @@
       "initializeAtDcEquilibrium": true,
       "diagnosticsEnabled": true
     },
-    "computeTimeMs": 107.22300800000005,
-    "samplesPerSecond": 895330.2261395237,
-    "realtimeFactor": 9.326356522286705,
+    "computeTimeMs": 116.36786000000001,
+    "samplesPerSecond": 824970.0561649926,
+    "realtimeFactor": 8.593438085052007,
     "peakPositiveVoltage": 0.35197415344257066,
     "peakNegativeVoltage": -0.23834377802693724,
     "rmsVoltage": 0.1403108407201235,

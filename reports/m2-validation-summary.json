@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-16T19:29:46.586Z",
+  "generatedAt": "2026-12-16T21:36:57.539Z",
   "runtime": {
     "nodeVersion": "v22.24.0",
     "platform": "linux",
@@ -42,11 +42,15 @@
     "faust": {
       "available": false,
       "path": null
+    },
+    "chromium": {
+      "available": false,
+      "path": null
     }
   },
   "referenceValidationSummary": {
-    "totalChecks": 12,
-    "passed": 9,
+    "totalChecks": 13,
+    "passed": 10,
     "warned": 0,
     "failed": 0,
     "unavailable": 3,
@@ -61,22 +65,22 @@
     "inconclusive": 0
   },
   "performanceHighlights": {
-    "jfetScalarSpeedupFactor": 1.07,
-    "wdf96kDiagOnRealtimeFactor": 35.64,
-    "wdf96kDiagOffRealtimeFactor": 47.01,
-    "diagOffSpeedupFactor": 1.32,
+    "jfetScalarSpeedupFactor": 1.04,
+    "wdf96kDiagOnRealtimeFactor": 36.06,
+    "wdf96kDiagOffRealtimeFactor": 39.47,
+    "diagOffSpeedupFactor": 1.09,
     "m1VsM2ComparisonNote": "M1 report measured single-shot cold 96 kHz run with diagnostics ON (~787 kS/s, 8.2x RT). M2 eliminates per-sample JFET object creation, uses internal numeric dispatch IDs, and measures warmed-up multi-repetition medians with diagnostics ON and OFF separately."
   },
   "unavailableReferences": [
     {
       "id": "faust_cli_ve_mxrPhase90",
       "reason": "faust compiler CLI is not installed in this container; native Faust WAV render cannot be generated here.",
-      "remediation": "Install Faust and run `faust2sndfile -double references/faust/mxr_phase90_ref.dsp`, then import the output WAV in Reference Lab or validation runner."
+      "remediation": "Install Faust and run `faust2sndfile -double references/faust/mxr_phase90_ref.dsp`, then import the output WAV in Reference Lab."
     },
     {
       "id": "ngspice_model_a_local",
       "reason": "ngspice binary is not installed in this container; local idealized SPICE netlist could not be executed here.",
-      "remediation": "Install ngspice and run `ngspice -b references/spice/mxr_phase90_ideal.cir`. (Note: authors LTspice WAVs ARE evaluated when cached.)"
+      "remediation": "Install ngspice and run `ngspice -b references/spice/mxr_phase90_ideal.cir`. (Authors LTspice WAVs ARE evaluated when cached.)"
     },
     {
       "id": "physical_hardware_1974_phase90",
