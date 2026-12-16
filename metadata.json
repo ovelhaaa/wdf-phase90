@@ -1,0 +1,6 @@
+{
+  "name": "MXR Phase 90 WDF Simulator",
+  "description": "Virtual analog simulation of the 1974 MXR Phase 90 pedal based on the DAFx24 Wave Digital Filter paper by Giampiccolo et al.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
