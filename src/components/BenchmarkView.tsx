@@ -121,8 +121,8 @@ export const BenchmarkView: React.FC = () => {
     const logMin = Math.log10(minFreq);
     const logMax = Math.log10(maxFreq);
 
-    const minDb = -50;
-    const maxDb = 80;
+    const minDb = -80;
+    const maxDb = 10;
 
     const freqToX = (f: number) => {
       const logF = Math.log10(Math.max(minFreq, Math.min(maxFreq, f)));
@@ -150,7 +150,7 @@ export const BenchmarkView: React.FC = () => {
       ctx.fillText(`${f >= 1000 ? `${f / 1000}k` : f} Hz`, x + 3, height - 6);
     });
 
-    [-40, -20, 0, 20, 40, 60].forEach((db) => {
+    [-60, -40, -20, 0].forEach((db) => {
       const y = dbToY(db);
       ctx.beginPath();
       ctx.moveTo(0, y);
@@ -231,26 +231,65 @@ export const BenchmarkView: React.FC = () => {
         </div>
 
         <div className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-          <span className="text-zinc-500 text-[10px] block">PUBLISHED ACCURACY</span>
-          <span className="text-emerald-400 font-bold">MSE = 4.1 × 10⁻⁴</span>
-          <span className="text-zinc-500 text-[10px] block mt-1">MAE = 1.62 dB vs LTspice</span>
+          <span className="text-zinc-500 text-[10px] block">PAPER-REPORTED (DAFx24)</span>
+          <span className="text-zinc-300 font-bold">MSE = 4.1 × 10⁻⁴ / 1.62 dB</span>
+          <span className="text-amber-400/90 text-[10px] block mt-1">
+            Authors MATLAB vs LTspice (not local)
+          </span>
         </div>
       </div>
 
       {/* Results View */}
       {result ? (
         <div className="mt-4 space-y-4">
-          <div className="bg-emerald-950/40 border border-emerald-800/60 p-3 rounded-lg flex flex-wrap items-center justify-between text-xs font-mono text-emerald-300">
-            <div className="flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-emerald-400" />
-              <span>
-                Benchmark finished in <strong>{result.computeTimeMs.toFixed(1)} ms</strong>! Processing throughput:
-                <strong className="ml-1 text-white">{(result.samplesPerSecond / 1000).toFixed(0)} kSamples/s</strong>
-                {' '}({Math.round(result.samplesPerSecond / result.sampleRate)}x real-time).
-              </span>
+          {/* Separated Metric Panels: Local Computed vs Pending External Reference */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+            <div className="bg-emerald-950/40 border border-emerald-800/60 p-3 rounded-lg space-y-1 text-emerald-200">
+              <div className="flex items-center gap-2 font-bold text-emerald-400">
+                <CheckCircle className="w-4 h-4" />
+                <span>LOCAL COMPUTED METRICS (paper_reference)</span>
+              </div>
+              <div>
+                Time: <strong>{result.localComputedMetrics.computeTimeMs.toFixed(1)} ms</strong> ·{' '}
+                <strong>{(result.localComputedMetrics.samplesPerSecond / 1000).toFixed(0)} kS/s</strong>{' '}
+                ({result.localComputedMetrics.realtimeFactor.toFixed(1)}x real-time @ 96 kHz)
+              </div>
+              <div className="text-[11px] text-zinc-300">
+                Window [0.95–1.00 s]: Peak {result.localComputedMetrics.peakNegativeVoltage.toFixed(3)} V to +
+                {result.localComputedMetrics.peakPositiveVoltage.toFixed(3)} V · RMS{' '}
+                {result.localComputedMetrics.rmsVoltage.toFixed(3)} V · 1 kHz:{' '}
+                {result.localComputedMetrics.fundamental1kHzDb.toFixed(2)} dBV
+              </div>
+              <div className="text-[10px] text-zinc-400">
+                Node DC means: V1 = {result.localComputedMetrics.v1MeanAbsoluteVolts.toFixed(3)} V, V2 ={' '}
+                {result.localComputedMetrics.v2MeanAbsoluteVolts.toFixed(3)} V, Vout DC ={' '}
+                {result.localComputedMetrics.dcOffsetWindowVolts.toExponential(2)} V
+              </div>
             </div>
-            <div className="text-[11px] text-zinc-400">
-              Peak Voltage [0.95 - 1.00s]: {result.peakNegativeVoltage.toFixed(3)} V to +{result.peakPositiveVoltage.toFixed(3)} V
+
+            <div className="bg-zinc-950 border border-amber-800/50 p-3 rounded-lg space-y-1 text-zinc-300">
+              <div className="flex items-center justify-between font-bold text-amber-400">
+                <span>EXTERNAL REFERENCE COMPARISON</span>
+                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-amber-950/80 border border-amber-700/60">
+                  {result.externalReferenceComparison.status}
+                </span>
+              </div>
+              {result.externalReferenceComparison.status === 'computed' ? (
+                <div className="text-[11px]">
+                  Source: <strong>{result.externalReferenceComparison.referenceSource}</strong> · Local MSE ={' '}
+                  <strong>{result.externalReferenceComparison.mse?.toExponential(3)}</strong>
+                  {result.externalReferenceComparison.maeDb !== null && (
+                    <> · Local MAE = <strong>{result.externalReferenceComparison.maeDb.toFixed(2)} dB</strong></>
+                  )}
+                </div>
+              ) : (
+                <div className="text-[11px] text-zinc-400 leading-snug">
+                  {result.externalReferenceComparison.note}
+                </div>
+              )}
+              <div className="text-[10px] text-zinc-500">
+                Spectrum normalization: {result.localComputedMetrics.windowNormalization}
+              </div>
             </div>
           </div>
 

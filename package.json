@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "test:dsp": "tsx --test tests/dsp/biasing.test.ts tests/dsp/jfet.test.ts tests/dsp/numerical_stability.test.ts tests/dsp/musical_validation.test.ts",
+    "benchmark:dsp": "tsx scripts/run-benchmark.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

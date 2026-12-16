@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-12-16T18:47:40.337Z",
+  "nodeVersion": "v22.24.0",
+  "paperReportedMetrics": {
+    "source": "Giampiccolo et al., DAFx-24 Section 5 (WDF MATLAB vs LTspice)",
+    "mseVsLtspice": 0.00041,
+    "maeDbVsLtspice": 1.62,
+    "disclaimer": "Values reported in DAFx-24 for the authors MATLAB model vs LTspice; NOT measured on this TypeScript implementation."
+  },
+  "localComputedMetrics": {
+    "profile": "paper_reference",
+    "jfetModel": "paper_reference",
+    "outputGainMode": "stage3_analytical",
+    "computeTimeMs": 122.037238,
+    "samplesPerSecond": 786645.1385928612,
+    "realtimeFactor": 8.194220193675639,
+    "peakPositiveVoltage": 0.35197415344257066,
+    "peakNegativeVoltage": -0.23834377802693724,
+    "rmsVoltage": 0.1403108407201235,
+    "dcOffsetWindowVolts": 0.008451305403232356,
+    "v1MeanAbsoluteVolts": 5.099999999999557,
+    "v2MeanAbsoluteVolts": 5.173392532572827,
+    "fundamental1kHzDb": -19.77068797371093,
+    "windowNormalization": "Hann coherent-gain normalized (2 / sum(w)) over last 50 ms (4800 samples)",
+    "nonFiniteCount": 0
+  },
+  "externalReferenceComparison": {
+    "status": "pending",
+    "referenceSource": null,
+    "mse": null,
+    "maeDb": null,
+    "maxAbsError": null,
+    "comparedSampleCount": 0,
+    "note": "No external LTspice, polimi-ispl MATLAB, or Faust reference vector loaded yet. Import an ExternalReferenceVector to compute local MSE / MAE (dB)."
+  },
+  "conditioning": [
+    {
+      "sampleRate": 44100,
+      "rawM0": {
+        "cond1": 400000000,
+        "condInf": 419106453.7108754,
+        "cond2": 341616502.50329626,
+        "residualInf": 9.313225989016072e-10
+      },
+      "equilibratedM0": {
+        "cond1": 8.9104,
+        "condInf": 4,
+        "cond2": 3.6893,
+        "residualInf": 1.734723475976807e-18
+      }
+    },
+    {
+      "sampleRate": 48000,
+      "rawM0": {
+        "cond1": 400000000,
+        "condInf": 417568258.933292,
+        "cond2": 341586297.8148455,
+        "residualInf": 9.313227966600834e-10
+      },
+      "equilibratedM0": {
+        "cond1": 8.9177,
+        "condInf": 4,
+        "cond2": 3.6927,
+        "residualInf": 0
+      }
+    },
+    {
+      "sampleRate": 96000,
+      "rawM0": {
+        "cond1": 400000000,
+        "condInf": 408824501.6616522,
+        "cond2": 341462938.6067808,
+        "residualInf": 2.3283064365386963e-10
+      },
+      "equilibratedM0": {
+        "cond1": 8.9587,
+        "condInf": 4,
+        "cond2": 3.7123,
+        "residualInf": 2.229119666630197e-16
+      }
+    }
+  ],
+  "thdSummary": [
+    {
+      "jfetModel": "paper_reference",
+      "inputAmpVolts": 0.05,
+      "h1Volts": 0.0278,
+      "h2ToH1Db": -36.6264,
+      "h3ToH1Db": -60.9991,
+      "thdPercent": 1.4773
+    },
+    {
+      "jfetModel": "paper_reference",
+      "inputAmpVolts": 0.25,
+      "h1Volts": 0.1878,
+      "h2ToH1Db": -23.4044,
+      "h3ToH1Db": -36.1082,
+      "thdPercent": 6.9373
+    },
+    {
+      "jfetModel": "paper_reference",
+      "inputAmpVolts": 1,
+      "h1Volts": 0.6206,
+      "h2ToH1Db": -27.9774,
+      "h3ToH1Db": -41.8093,
+      "thdPercent": 4.4364
+    },
+    {
+      "jfetModel": "smooth_musical",
+      "inputAmpVolts": 0.05,
+      "h1Volts": 0.0274,
+      "h2ToH1Db": -127.2105,
+      "h3ToH1Db": -99.6238,
+      "thdPercent": 0.001
+    },
+    {
+      "jfetModel": "smooth_musical",
+      "inputAmpVolts": 0.25,
+      "h1Volts": 0.137,
+      "h2ToH1Db": -127.2107,
+      "h3ToH1Db": -85.6596,
+      "thdPercent": 0.0052
+    },
+    {
+      "jfetModel": "smooth_musical",
+      "inputAmpVolts": 1,
+      "h1Volts": 0.5462,
+      "h2ToH1Db": -127.2115,
+      "h3ToH1Db": -73.5791,
+      "thdPercent": 0.021
+    }
+  ]
+}

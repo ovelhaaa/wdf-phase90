@@ -1,0 +1,1748 @@
+{
+  "schemaVersion": "1.0.0",
+  "label": "post-fix",
+  "capturedAt": "2026-12-16T18:40:53.654Z",
+  "nodeVersion": "v22.24.0",
+  "prng": {
+    "algorithm": "mulberry32",
+    "seed": 1346910512
+  },
+  "baseConfig": {
+    "speedHz": 2,
+    "lfoOffset": 3.25,
+    "lfoAmplitude": 0.15,
+    "lfoDutyCycle": 0.65,
+    "feedbackEnabled": false,
+    "activeStages": 4,
+    "lfoShape": "pure_triangle",
+    "jfetMatchingSpread": 0,
+    "analogWarmth": false
+  },
+  "initialConditions": "Default MXRPhase90WDF constructor (2000-sample warmup at vin=0)",
+  "sampleRates": [
+    44100,
+    48000,
+    96000
+  ],
+  "results": [
+    {
+      "sampleRate": 44100,
+      "silence": {
+        "stats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        },
+        "diagnostics": {
+          "v1": 5.1,
+          "v2": 5.1,
+          "vout": 0,
+          "vLfo": 3.25,
+          "vgs": -1.85,
+          "rJfet": [
+            2225.230099,
+            2225.230099,
+            2225.230099,
+            2225.230099
+          ],
+          "vds": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "breakFreqs": [
+            1662.858955,
+            1662.858955,
+            1662.858955,
+            1662.858955
+          ]
+        }
+      },
+      "impulse": {
+        "stats": {
+          "mean": 0,
+          "rms": 0.014834,
+          "peakPos": 0.676085,
+          "peakNeg": -0.534328,
+          "peakAbs": 0.676085,
+          "nonFiniteCount": 0
+        },
+        "first16Samples": [
+          0.676085,
+          -0.534328,
+          -0.088336,
+          0.232122,
+          0.167013,
+          0.13806,
+          0.100507,
+          0.060007,
+          0.019866,
+          -0.016841,
+          -0.046076,
+          -0.064312,
+          -0.070613,
+          -0.066727,
+          -0.055878,
+          -0.041431
+        ],
+        "tail512Stats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        }
+      },
+      "step05V": {
+        "fullStats": {
+          "mean": 0,
+          "rms": 0.025022,
+          "peakPos": 0.366362,
+          "peakNeg": -0.060411,
+          "peakAbs": 0.366362,
+          "nonFiniteCount": 0
+        },
+        "tail20PctStats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        }
+      },
+      "sines": [
+        {
+          "freqHz": 100,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.003278,
+            "rms": 0.157026,
+            "peakPos": 0.222349,
+            "peakNeg": -0.222352,
+            "peakAbs": 0.222352,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.231932,
+          "h1Amp": 0.222317,
+          "h1Db": -13.060527,
+          "h2ToH1Db": -86.525791,
+          "h3ToH1Db": -75.38058
+        },
+        {
+          "freqHz": 440,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.00032,
+            "rms": 0.081264,
+            "peakPos": 0.11603,
+            "peakNeg": -0.11464,
+            "peakAbs": 0.11603,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244097,
+          "h1Amp": 0.114992,
+          "h1Db": -18.786666,
+          "h2ToH1Db": -45.29884,
+          "h3ToH1Db": -33.536429
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.05,
+          "stats": {
+            "mean": -0.000006,
+            "rms": 0.019714,
+            "peakPos": 0.027678,
+            "peakNeg": -0.028112,
+            "peakAbs": 0.028112,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.048931,
+          "h1Amp": 0.027865,
+          "h1Db": -31.098822,
+          "h2ToH1Db": -36.726948,
+          "h3ToH1Db": -61.09583
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000018,
+            "rms": 0.129859,
+            "peakPos": 0.175451,
+            "peakNeg": -0.196465,
+            "peakAbs": 0.196465,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244657,
+          "h1Amp": 0.183181,
+          "h1Db": -14.742404,
+          "h2ToH1Db": -23.980183,
+          "h3ToH1Db": -36.838821
+        },
+        {
+          "freqHz": 1000,
+          "amp": 1,
+          "stats": {
+            "mean": 0.000756,
+            "rms": 0.440146,
+            "peakPos": 0.589148,
+            "peakNeg": -0.659004,
+            "peakAbs": 0.659004,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.97863,
+          "h1Amp": 0.621787,
+          "h1Db": -4.127167,
+          "h2ToH1Db": -26.095779,
+          "h3ToH1Db": -40.060586
+        },
+        {
+          "freqHz": 4000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000001,
+            "rms": 0.057395,
+            "peakPos": 0.089627,
+            "peakNeg": -0.082689,
+            "peakAbs": 0.089627,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244784,
+          "h1Amp": 0.078499,
+          "h1Db": -22.102717,
+          "h2ToH1Db": -11.677962,
+          "h3ToH1Db": -29.097808
+        }
+      ],
+      "c1InputBufferCheck": [
+        {
+          "freqHz": 10,
+          "v1GainLinear": 0.282916,
+          "v1GainDb": -10.966852
+        },
+        {
+          "freqHz": 33.16,
+          "v1GainLinear": 0.6931,
+          "v1GainDb": -3.184084
+        },
+        {
+          "freqHz": 100,
+          "v1GainLinear": 0.929411,
+          "v1GainDb": -0.635845
+        },
+        {
+          "freqHz": 1000,
+          "v1GainLinear": 0.978631,
+          "v1GainDb": -0.187624
+        }
+      ],
+      "deterministicNoise": {
+        "seed": 1346910512,
+        "length": 16384,
+        "stats": {
+          "mean": 0.000065,
+          "rms": 0.118971,
+          "peakPos": 0.328507,
+          "peakNeg": -0.368389,
+          "peakAbs": 0.368389,
+          "nonFiniteCount": 0
+        }
+      },
+      "frozenLfoFrequencyResponse": {
+        "lfoPhase": 0.325,
+        "rJfet0": 2225.230099,
+        "theoreticalBreakFreqHz": 1662.858955,
+        "detectedNotches": [
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.793518
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -31.982695
+          }
+        ],
+        "points": [
+          {
+            "freqHz": 20,
+            "magDb": -8.376572,
+            "phaseDeg": 97.122358
+          },
+          {
+            "freqHz": 23.166466,
+            "magDb": -6.978257,
+            "phaseDeg": 88.72891
+          },
+          {
+            "freqHz": 26.834257,
+            "magDb": -5.749875,
+            "phaseDeg": 80.232608
+          },
+          {
+            "freqHz": 31.082744,
+            "magDb": -4.690507,
+            "phaseDeg": 71.760171
+          },
+          {
+            "freqHz": 36.003867,
+            "magDb": -3.794394,
+            "phaseDeg": 63.429656
+          },
+          {
+            "freqHz": 41.704117,
+            "magDb": -3.051524,
+            "phaseDeg": 55.34166
+          },
+          {
+            "freqHz": 48.30685,
+            "magDb": -2.448643,
+            "phaseDeg": 47.572056
+          },
+          {
+            "freqHz": 55.954949,
+            "magDb": -1.97059,
+            "phaseDeg": 40.167307
+          },
+          {
+            "freqHz": 64.813921,
+            "magDb": -1.601765,
+            "phaseDeg": 33.142994
+          },
+          {
+            "freqHz": 75.075474,
+            "magDb": -1.327521,
+            "phaseDeg": 26.485427
+          },
+          {
+            "freqHz": 86.961669,
+            "magDb": -1.135331,
+            "phaseDeg": 20.155463
+          },
+          {
+            "freqHz": 100.729727,
+            "magDb": -1.015669,
+            "phaseDeg": 14.093338
+          },
+          {
+            "freqHz": 116.677588,
+            "magDb": -0.96268,
+            "phaseDeg": 8.223431
+          },
+          {
+            "freqHz": 135.150367,
+            "magDb": -0.974774,
+            "phaseDeg": 2.458258
+          },
+          {
+            "freqHz": 156.547817,
+            "magDb": -1.055331,
+            "phaseDeg": -3.298587
+          },
+          {
+            "freqHz": 181.332982,
+            "magDb": -1.213744,
+            "phaseDeg": -9.150555
+          },
+          {
+            "freqHz": 210.042216,
+            "magDb": -1.46714,
+            "phaseDeg": -15.207092
+          },
+          {
+            "freqHz": 243.29679,
+            "magDb": -1.843313,
+            "phaseDeg": -21.583171
+          },
+          {
+            "freqHz": 281.816337,
+            "magDb": -2.385919,
+            "phaseDeg": -28.399105
+          },
+          {
+            "freqHz": 326.434426,
+            "magDb": -3.164273,
+            "phaseDeg": -35.780434
+          },
+          {
+            "freqHz": 378.116597,
+            "magDb": -4.29368,
+            "phaseDeg": -43.858061
+          },
+          {
+            "freqHz": 437.981259,
+            "magDb": -5.984142,
+            "phaseDeg": -52.770399
+          },
+          {
+            "freqHz": 507.323891,
+            "magDb": -8.686294,
+            "phaseDeg": -62.678258
+          },
+          {
+            "freqHz": 587.645077,
+            "magDb": -13.74524,
+            "phaseDeg": -73.887359
+          },
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.793518,
+            "phaseDeg": -96.753966
+          },
+          {
+            "freqHz": 788.450942,
+            "magDb": -14.187262,
+            "phaseDeg": 83.058534
+          },
+          {
+            "freqHz": 913.281086,
+            "magDb": -7.613815,
+            "phaseDeg": 68.332216
+          },
+          {
+            "freqHz": 1057.874749,
+            "magDb": -4.033934,
+            "phaseDeg": 52.903986
+          },
+          {
+            "freqHz": 1225.360956,
+            "magDb": -1.847312,
+            "phaseDeg": 36.650984
+          },
+          {
+            "freqHz": 1419.36413,
+            "magDb": -0.618818,
+            "phaseDeg": 19.755156
+          },
+          {
+            "freqHz": 1644.082523,
+            "magDb": -0.197919,
+            "phaseDeg": 2.498796
+          },
+          {
+            "freqHz": 1904.379071,
+            "magDb": -0.548155,
+            "phaseDeg": -14.788956
+          },
+          {
+            "freqHz": 2205.886624,
+            "magDb": -1.712663,
+            "phaseDeg": -31.777866
+          },
+          {
+            "freqHz": 2555.129843,
+            "magDb": -3.851037,
+            "phaseDeg": -48.186166
+          },
+          {
+            "freqHz": 2959.666396,
+            "magDb": -7.418593,
+            "phaseDeg": -63.853719
+          },
+          {
+            "freqHz": 3428.250507,
+            "magDb": -14.112681,
+            "phaseDeg": -79.097787
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -31.982695,
+            "phaseDeg": 102.617302
+          },
+          {
+            "freqHz": 4599.727708,
+            "magDb": -12.945097,
+            "phaseDeg": 78.86883
+          },
+          {
+            "freqHz": 5327.971715,
+            "magDb": -7.989889,
+            "phaseDeg": 67.410653
+          },
+          {
+            "freqHz": 6171.513705,
+            "magDb": -5.307066,
+            "phaseDeg": 57.466051
+          },
+          {
+            "freqHz": 7148.608036,
+            "magDb": -3.6147,
+            "phaseDeg": 48.625224
+          },
+          {
+            "freqHz": 8280.399153,
+            "magDb": -2.475053,
+            "phaseDeg": 40.697477
+          },
+          {
+            "freqHz": 9591.379158,
+            "magDb": -1.68289,
+            "phaseDeg": 33.52928
+          },
+          {
+            "freqHz": 11109.917826,
+            "magDb": -1.12544,
+            "phaseDeg": 26.980329
+          },
+          {
+            "freqHz": 12868.876527,
+            "magDb": -0.734676,
+            "phaseDeg": 20.914485
+          },
+          {
+            "freqHz": 14906.319349,
+            "magDb": -0.467179,
+            "phaseDeg": 15.187773
+          },
+          {
+            "freqHz": 17266.336814,
+            "magDb": -0.294854,
+            "phaseDeg": 9.626522
+          },
+          {
+            "freqHz": 20000,
+            "magDb": -0.201788,
+            "phaseDeg": 3.983612
+          }
+        ]
+      },
+      "modulated1kHz1V": {
+        "durationSec": 1,
+        "tail50msStats": {
+          "mean": 0.013372,
+          "rms": 0.140067,
+          "peakPos": 0.345598,
+          "peakNeg": -0.2893,
+          "peakAbs": 0.345598,
+          "nonFiniteCount": 0
+        },
+        "vLfoRange": [
+          3.1,
+          3.39999
+        ],
+        "rJfet0Range": [
+          865.079858,
+          2516659.348279
+        ],
+        "computeTimeMs": 59.807872,
+        "samplesPerSecond": 737361
+      },
+      "feedback1kHz025V": {
+        "stats": {
+          "mean": -0.001026,
+          "rms": 0.109223,
+          "peakPos": 0.151781,
+          "peakNeg": -0.193803,
+          "peakAbs": 0.193803,
+          "nonFiniteCount": 0
+        },
+        "v2End": 5.06622
+      },
+      "stageSweep": [
+        {
+          "activeStages": 1,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.002534,
+            "rms": 0.098928,
+            "peakPos": 0.172784,
+            "peakNeg": -0.133029,
+            "peakAbs": 0.172784,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 2,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.000213,
+            "rms": 0.057191,
+            "peakPos": 0.113153,
+            "peakNeg": -0.086493,
+            "peakAbs": 0.113153,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 3,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.0028,
+            "rms": 0.159159,
+            "peakPos": 0.239047,
+            "peakNeg": -0.237265,
+            "peakAbs": 0.239047,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 4,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.001097,
+            "rms": 0.129532,
+            "peakPos": 0.176336,
+            "peakNeg": -0.213373,
+            "peakAbs": 0.213373,
+            "nonFiniteCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "silence": {
+        "stats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        },
+        "diagnostics": {
+          "v1": 5.1,
+          "v2": 5.1,
+          "vout": 0,
+          "vLfo": 3.25,
+          "vgs": -1.85,
+          "rJfet": [
+            2225.230099,
+            2225.230099,
+            2225.230099,
+            2225.230099
+          ],
+          "vds": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "breakFreqs": [
+            1662.858955,
+            1662.858955,
+            1662.858955,
+            1662.858955
+          ]
+        }
+      },
+      "impulse": {
+        "stats": {
+          "mean": 0,
+          "rms": 0.01486,
+          "peakPos": 0.69156,
+          "peakNeg": -0.514638,
+          "peakAbs": 0.69156,
+          "nonFiniteCount": 0
+        },
+        "first16Samples": [
+          0.69156,
+          -0.514638,
+          -0.108268,
+          0.208748,
+          0.171781,
+          0.149315,
+          0.117872,
+          0.082452,
+          0.046032,
+          0.010866,
+          -0.020119,
+          -0.043531,
+          -0.057365,
+          -0.061698,
+          -0.058233,
+          -0.049437
+        ],
+        "tail512Stats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0.000001,
+          "peakNeg": 0,
+          "peakAbs": 0.000001,
+          "nonFiniteCount": 0
+        }
+      },
+      "step05V": {
+        "fullStats": {
+          "mean": 0,
+          "rms": 0.025008,
+          "peakPos": 0.366026,
+          "peakNeg": -0.060386,
+          "peakAbs": 0.366026,
+          "nonFiniteCount": 0
+        },
+        "tail20PctStats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        }
+      },
+      "sines": [
+        {
+          "freqHz": 100,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000378,
+            "rms": 0.157019,
+            "peakPos": 0.222352,
+            "peakNeg": -0.222351,
+            "peakAbs": 0.222352,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.232287,
+          "h1Amp": 0.222318,
+          "h1Db": -13.060522,
+          "h2ToH1Db": -99.699113,
+          "h3ToH1Db": -75.366835
+        },
+        {
+          "freqHz": 440,
+          "amp": 0.25,
+          "stats": {
+            "mean": -0.000091,
+            "rms": 0.081334,
+            "peakPos": 0.116089,
+            "peakNeg": -0.114692,
+            "peakAbs": 0.116089,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244099,
+          "h1Amp": 0.115008,
+          "h1Db": -18.785463,
+          "h2ToH1Db": -45.283132,
+          "h3ToH1Db": -33.515909
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.05,
+          "stats": {
+            "mean": 0.000004,
+            "rms": 0.019703,
+            "peakPos": 0.027621,
+            "peakNeg": -0.028091,
+            "peakAbs": 0.028091,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.048931,
+          "h1Amp": 0.027849,
+          "h1Db": -31.10382,
+          "h2ToH1Db": -36.707648,
+          "h3ToH1Db": -61.077913
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000111,
+            "rms": 0.130312,
+            "peakPos": 0.175996,
+            "peakNeg": -0.197131,
+            "peakAbs": 0.197131,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244657,
+          "h1Amp": 0.183842,
+          "h1Db": -14.711102,
+          "h2ToH1Db": -23.900215,
+          "h3ToH1Db": -36.732849
+        },
+        {
+          "freqHz": 1000,
+          "amp": 1,
+          "stats": {
+            "mean": 0.000994,
+            "rms": 0.439845,
+            "peakPos": 0.591033,
+            "peakNeg": -0.6569,
+            "peakAbs": 0.6569,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.97863,
+          "h1Amp": 0.62136,
+          "h1Db": -4.133134,
+          "h2ToH1Db": -26.36794,
+          "h3ToH1Db": -40.402631
+        },
+        {
+          "freqHz": 4000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000009,
+            "rms": 0.058242,
+            "peakPos": 0.089047,
+            "peakNeg": -0.083139,
+            "peakAbs": 0.089047,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244784,
+          "h1Amp": 0.079571,
+          "h1Db": -21.984875,
+          "h2ToH1Db": -11.568927,
+          "h3ToH1Db": -28.447096
+        }
+      ],
+      "c1InputBufferCheck": [
+        {
+          "freqHz": 10,
+          "v1GainLinear": 0.282901,
+          "v1GainDb": -10.967313
+        },
+        {
+          "freqHz": 33.16,
+          "v1GainLinear": 0.693101,
+          "v1GainDb": -3.184072
+        },
+        {
+          "freqHz": 100,
+          "v1GainLinear": 0.929411,
+          "v1GainDb": -0.635848
+        },
+        {
+          "freqHz": 1000,
+          "v1GainLinear": 0.97863,
+          "v1GainDb": -0.187626
+        }
+      ],
+      "deterministicNoise": {
+        "seed": 1346910512,
+        "length": 16384,
+        "stats": {
+          "mean": 0.00007,
+          "rms": 0.120206,
+          "peakPos": 0.330626,
+          "peakNeg": -0.373306,
+          "peakAbs": 0.373306,
+          "nonFiniteCount": 0
+        }
+      },
+      "frozenLfoFrequencyResponse": {
+        "lfoPhase": 0.325,
+        "rJfet0": 2225.230099,
+        "theoreticalBreakFreqHz": 1662.858955,
+        "detectedNotches": [
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.720569
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -34.397778
+          }
+        ],
+        "points": [
+          {
+            "freqHz": 20,
+            "magDb": -8.376404,
+            "phaseDeg": 97.122602
+          },
+          {
+            "freqHz": 23.166466,
+            "magDb": -6.978089,
+            "phaseDeg": 88.729283
+          },
+          {
+            "freqHz": 26.834257,
+            "magDb": -5.749707,
+            "phaseDeg": 80.233126
+          },
+          {
+            "freqHz": 31.082744,
+            "magDb": -4.690339,
+            "phaseDeg": 71.760844
+          },
+          {
+            "freqHz": 36.003867,
+            "magDb": -3.794226,
+            "phaseDeg": 63.430499
+          },
+          {
+            "freqHz": 41.704117,
+            "magDb": -3.051356,
+            "phaseDeg": 55.342693
+          },
+          {
+            "freqHz": 48.30685,
+            "magDb": -2.448475,
+            "phaseDeg": 47.573302
+          },
+          {
+            "freqHz": 55.954949,
+            "magDb": -1.970422,
+            "phaseDeg": 40.168795
+          },
+          {
+            "freqHz": 64.813921,
+            "magDb": -1.601596,
+            "phaseDeg": 33.144761
+          },
+          {
+            "freqHz": 75.075474,
+            "magDb": -1.327351,
+            "phaseDeg": 26.487516
+          },
+          {
+            "freqHz": 86.961669,
+            "magDb": -1.13516,
+            "phaseDeg": 20.157926
+          },
+          {
+            "freqHz": 100.729727,
+            "magDb": -1.015496,
+            "phaseDeg": 14.096239
+          },
+          {
+            "freqHz": 116.677588,
+            "magDb": -0.962503,
+            "phaseDeg": 8.22685
+          },
+          {
+            "freqHz": 135.150367,
+            "magDb": -0.974593,
+            "phaseDeg": 2.462298
+          },
+          {
+            "freqHz": 156.547817,
+            "magDb": -1.055142,
+            "phaseDeg": -3.293796
+          },
+          {
+            "freqHz": 181.332982,
+            "magDb": -1.213544,
+            "phaseDeg": -9.14484
+          },
+          {
+            "freqHz": 210.042216,
+            "magDb": -1.466921,
+            "phaseDeg": -15.200216
+          },
+          {
+            "freqHz": 243.29679,
+            "magDb": -1.843061,
+            "phaseDeg": -21.574805
+          },
+          {
+            "freqHz": 281.816337,
+            "magDb": -2.385608,
+            "phaseDeg": -28.38876
+          },
+          {
+            "freqHz": 326.434426,
+            "magDb": -3.163856,
+            "phaseDeg": -35.767357
+          },
+          {
+            "freqHz": 378.116597,
+            "magDb": -4.293059,
+            "phaseDeg": -43.840993
+          },
+          {
+            "freqHz": 437.981259,
+            "magDb": -5.983101,
+            "phaseDeg": -52.746987
+          },
+          {
+            "freqHz": 507.323891,
+            "magDb": -8.684259,
+            "phaseDeg": -62.6431
+          },
+          {
+            "freqHz": 587.645077,
+            "magDb": -13.73997,
+            "phaseDeg": -73.82112
+          },
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.720569,
+            "phaseDeg": -95.84822
+          },
+          {
+            "freqHz": 788.450942,
+            "magDb": -14.198892,
+            "phaseDeg": 83.007936
+          },
+          {
+            "freqHz": 913.281086,
+            "magDb": -7.620901,
+            "phaseDeg": 68.323561
+          },
+          {
+            "freqHz": 1057.874749,
+            "magDb": -4.039491,
+            "phaseDeg": 52.91643
+          },
+          {
+            "freqHz": 1225.360956,
+            "magDb": -1.851643,
+            "phaseDeg": 36.682414
+          },
+          {
+            "freqHz": 1419.36413,
+            "magDb": -0.62141,
+            "phaseDeg": 19.807663
+          },
+          {
+            "freqHz": 1644.082523,
+            "magDb": -0.197514,
+            "phaseDeg": 2.576379
+          },
+          {
+            "freqHz": 1904.379071,
+            "magDb": -0.542397,
+            "phaseDeg": -14.681024
+          },
+          {
+            "freqHz": 2205.886624,
+            "magDb": -1.697131,
+            "phaseDeg": -31.633151
+          },
+          {
+            "freqHz": 2555.129843,
+            "magDb": -3.816586,
+            "phaseDeg": -47.996649
+          },
+          {
+            "freqHz": 2959.666396,
+            "magDb": -7.341627,
+            "phaseDeg": -63.60734
+          },
+          {
+            "freqHz": 3428.250507,
+            "magDb": -13.891577,
+            "phaseDeg": -78.751705
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -34.397778,
+            "phaseDeg": 107.216795
+          },
+          {
+            "freqHz": 4599.727708,
+            "magDb": -13.235934,
+            "phaseDeg": 79.346514
+          },
+          {
+            "freqHz": 5327.971715,
+            "magDb": -8.173282,
+            "phaseDeg": 67.94819
+          },
+          {
+            "freqHz": 6171.513705,
+            "magDb": -5.452667,
+            "phaseDeg": 58.098257
+          },
+          {
+            "freqHz": 7148.608036,
+            "magDb": -3.740774,
+            "phaseDeg": 49.372226
+          },
+          {
+            "freqHz": 8280.399153,
+            "magDb": -2.588523,
+            "phaseDeg": 41.581288
+          },
+          {
+            "freqHz": 9591.379158,
+            "magDb": -1.786447,
+            "phaseDeg": 34.576303
+          },
+          {
+            "freqHz": 11109.917826,
+            "magDb": -1.219603,
+            "phaseDeg": 28.222936
+          },
+          {
+            "freqHz": 12868.876527,
+            "magDb": -0.818583,
+            "phaseDeg": 22.394109
+          },
+          {
+            "freqHz": 14906.319349,
+            "magDb": -0.538856,
+            "phaseDeg": 16.961835
+          },
+          {
+            "freqHz": 17266.336814,
+            "magDb": -0.350933,
+            "phaseDeg": 11.783437
+          },
+          {
+            "freqHz": 20000,
+            "magDb": -0.235842,
+            "phaseDeg": 6.675313
+          }
+        ]
+      },
+      "modulated1kHz1V": {
+        "durationSec": 1,
+        "tail50msStats": {
+          "mean": 0.012572,
+          "rms": 0.139872,
+          "peakPos": 0.346016,
+          "peakNeg": -0.282534,
+          "peakAbs": 0.346016,
+          "nonFiniteCount": 0
+        },
+        "vLfoRange": [
+          3.1,
+          3.4
+        ],
+        "rJfet0Range": [
+          864.990308,
+          2516381.193384
+        ],
+        "computeTimeMs": 40.003719,
+        "samplesPerSecond": 1199888
+      },
+      "feedback1kHz025V": {
+        "stats": {
+          "mean": -0.001061,
+          "rms": 0.109456,
+          "peakPos": 0.151681,
+          "peakNeg": -0.194885,
+          "peakAbs": 0.194885,
+          "nonFiniteCount": 0
+        },
+        "v2End": 4.924298
+      },
+      "stageSweep": [
+        {
+          "activeStages": 1,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.003293,
+            "rms": 0.099126,
+            "peakPos": 0.173206,
+            "peakNeg": -0.133046,
+            "peakAbs": 0.173206,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 2,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.000386,
+            "rms": 0.0571,
+            "peakPos": 0.113283,
+            "peakNeg": -0.086304,
+            "peakAbs": 0.113283,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 3,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.003385,
+            "rms": 0.159236,
+            "peakPos": 0.239425,
+            "peakNeg": -0.237463,
+            "peakAbs": 0.239425,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 4,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.000565,
+            "rms": 0.129989,
+            "peakPos": 0.177407,
+            "peakNeg": -0.21411,
+            "peakAbs": 0.21411,
+            "nonFiniteCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "silence": {
+        "stats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        },
+        "diagnostics": {
+          "v1": 5.1,
+          "v2": 5.1,
+          "vout": 0,
+          "vLfo": 3.25,
+          "vgs": -1.85,
+          "rJfet": [
+            2225.230099,
+            2225.230099,
+            2225.230099,
+            2225.230099
+          ],
+          "vds": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "breakFreqs": [
+            1662.858955,
+            1662.858955,
+            1662.858955,
+            1662.858955
+          ]
+        }
+      },
+      "impulse": {
+        "stats": {
+          "mean": -0.000002,
+          "rms": 0.014492,
+          "peakPos": 0.804899,
+          "peakNeg": -0.333314,
+          "peakAbs": 0.804899,
+          "nonFiniteCount": 0
+        },
+        "first16Samples": [
+          0.804899,
+          -0.333314,
+          -0.193039,
+          -0.017749,
+          0.051357,
+          0.077567,
+          0.086695,
+          0.087129,
+          0.082467,
+          0.074598,
+          0.064689,
+          0.053566,
+          0.041874,
+          0.030151,
+          0.018842,
+          0.008314
+        ],
+        "tail512Stats": {
+          "mean": 0.000009,
+          "rms": 0.00001,
+          "peakPos": 0.000012,
+          "peakNeg": 0.000007,
+          "peakAbs": 0.000012,
+          "nonFiniteCount": 0
+        }
+      },
+      "step05V": {
+        "fullStats": {
+          "mean": 0,
+          "rms": 0.024937,
+          "peakPos": 0.402449,
+          "peakNeg": -0.06025,
+          "peakAbs": 0.402449,
+          "nonFiniteCount": 0
+        },
+        "tail20PctStats": {
+          "mean": 0,
+          "rms": 0,
+          "peakPos": 0,
+          "peakNeg": 0,
+          "peakAbs": 0,
+          "nonFiniteCount": 0
+        }
+      },
+      "sines": [
+        {
+          "freqHz": 100,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.007739,
+            "rms": 0.15697,
+            "peakPos": 0.222352,
+            "peakNeg": -0.222351,
+            "peakAbs": 0.222352,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.227554,
+          "h1Amp": 0.22232,
+          "h1Db": -13.060436,
+          "h2ToH1Db": -65.977399,
+          "h3ToH1Db": -75.087275
+        },
+        {
+          "freqHz": 440,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000658,
+            "rms": 0.081411,
+            "peakPos": 0.116409,
+            "peakNeg": -0.114985,
+            "peakAbs": 0.116409,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.24404,
+          "h1Amp": 0.115093,
+          "h1Db": -18.77905,
+          "h2ToH1Db": -45.228338,
+          "h3ToH1Db": -33.401566
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.05,
+          "stats": {
+            "mean": 0.000081,
+            "rms": 0.01966,
+            "peakPos": 0.027626,
+            "peakNeg": -0.028004,
+            "peakAbs": 0.028004,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.048928,
+          "h1Amp": 0.027787,
+          "h1Db": -31.123094,
+          "h2ToH1Db": -36.626169,
+          "h3ToH1Db": -60.998488
+        },
+        {
+          "freqHz": 1000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000586,
+            "rms": 0.133206,
+            "peakPos": 0.179206,
+            "peakNeg": -0.202164,
+            "peakAbs": 0.202164,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244653,
+          "h1Amp": 0.187816,
+          "h1Db": -14.525363,
+          "h2ToH1Db": -23.404278,
+          "h3ToH1Db": -36.108226
+        },
+        {
+          "freqHz": 1000,
+          "amp": 1,
+          "stats": {
+            "mean": 0.000548,
+            "rms": 0.438986,
+            "peakPos": 0.603516,
+            "peakNeg": -0.651688,
+            "peakAbs": 0.651688,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.978625,
+          "h1Amp": 0.62057,
+          "h1Db": -4.144191,
+          "h2ToH1Db": -27.977513,
+          "h3ToH1Db": -41.809265
+        },
+        {
+          "freqHz": 4000,
+          "amp": 0.25,
+          "stats": {
+            "mean": 0.000074,
+            "rms": 0.063197,
+            "peakPos": 0.101672,
+            "peakNeg": -0.085536,
+            "peakAbs": 0.101672,
+            "nonFiniteCount": 0
+          },
+          "v1FundamentalAmp": 0.244783,
+          "h1Amp": 0.085957,
+          "h1Db": -21.314364,
+          "h2ToH1Db": -11.074731,
+          "h3ToH1Db": -26.309335
+        }
+      ],
+      "c1InputBufferCheck": [
+        {
+          "freqHz": 10,
+          "v1GainLinear": 0.282816,
+          "v1GainDb": -10.96992
+        },
+        {
+          "freqHz": 33.16,
+          "v1GainLinear": 0.693107,
+          "v1GainDb": -3.183999
+        },
+        {
+          "freqHz": 100,
+          "v1GainLinear": 0.929409,
+          "v1GainDb": -0.635859
+        },
+        {
+          "freqHz": 1000,
+          "v1GainLinear": 0.978629,
+          "v1GainDb": -0.187636
+        }
+      ],
+      "deterministicNoise": {
+        "seed": 1346910512,
+        "length": 16384,
+        "stats": {
+          "mean": 0.000157,
+          "rms": 0.129085,
+          "peakPos": 0.368092,
+          "peakNeg": -0.36275,
+          "peakAbs": 0.368092,
+          "nonFiniteCount": 0
+        }
+      },
+      "frozenLfoFrequencyResponse": {
+        "lfoPhase": 0.325,
+        "rJfet0": 2225.230099,
+        "theoreticalBreakFreqHz": 1662.858955,
+        "detectedNotches": [
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.541823
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -41.35479
+          }
+        ],
+        "points": [
+          {
+            "freqHz": 20,
+            "magDb": -8.37665,
+            "phaseDeg": 97.133288
+          },
+          {
+            "freqHz": 23.166466,
+            "magDb": -6.976383,
+            "phaseDeg": 88.739699
+          },
+          {
+            "freqHz": 26.834257,
+            "magDb": -5.748369,
+            "phaseDeg": 80.233225
+          },
+          {
+            "freqHz": 31.082744,
+            "magDb": -4.690171,
+            "phaseDeg": 71.767692
+          },
+          {
+            "freqHz": 36.003867,
+            "magDb": -3.792805,
+            "phaseDeg": 63.439377
+          },
+          {
+            "freqHz": 41.704117,
+            "magDb": -3.050851,
+            "phaseDeg": 55.349055
+          },
+          {
+            "freqHz": 48.30685,
+            "magDb": -2.447213,
+            "phaseDeg": 47.58361
+          },
+          {
+            "freqHz": 55.954949,
+            "magDb": -1.969814,
+            "phaseDeg": 40.1809
+          },
+          {
+            "freqHz": 64.813921,
+            "magDb": -1.600847,
+            "phaseDeg": 33.155898
+          },
+          {
+            "freqHz": 75.075474,
+            "magDb": -1.326395,
+            "phaseDeg": 26.500839
+          },
+          {
+            "freqHz": 86.961669,
+            "magDb": -1.134223,
+            "phaseDeg": 20.173853
+          },
+          {
+            "freqHz": 100.729727,
+            "magDb": -1.014736,
+            "phaseDeg": 14.115344
+          },
+          {
+            "freqHz": 116.677588,
+            "magDb": -0.961687,
+            "phaseDeg": 8.251089
+          },
+          {
+            "freqHz": 135.150367,
+            "magDb": -0.973761,
+            "phaseDeg": 2.488819
+          },
+          {
+            "freqHz": 156.547817,
+            "magDb": -1.054208,
+            "phaseDeg": -3.26196
+          },
+          {
+            "freqHz": 181.332982,
+            "magDb": -1.21267,
+            "phaseDeg": -9.107298
+          },
+          {
+            "freqHz": 210.042216,
+            "magDb": -1.466144,
+            "phaseDeg": -15.154335
+          },
+          {
+            "freqHz": 243.29679,
+            "magDb": -1.842262,
+            "phaseDeg": -21.52009
+          },
+          {
+            "freqHz": 281.816337,
+            "magDb": -2.384672,
+            "phaseDeg": -28.321068
+          },
+          {
+            "freqHz": 326.434426,
+            "magDb": -3.162767,
+            "phaseDeg": -35.683269
+          },
+          {
+            "freqHz": 378.116597,
+            "magDb": -4.291393,
+            "phaseDeg": -43.732199
+          },
+          {
+            "freqHz": 437.981259,
+            "magDb": -5.980342,
+            "phaseDeg": -52.599744
+          },
+          {
+            "freqHz": 507.323891,
+            "magDb": -8.678771,
+            "phaseDeg": -62.423783
+          },
+          {
+            "freqHz": 587.645077,
+            "magDb": -13.725258,
+            "phaseDeg": -73.409987
+          },
+          {
+            "freqHz": 680.682977,
+            "magDb": -35.541823,
+            "phaseDeg": -90.656271
+          },
+          {
+            "freqHz": 788.450942,
+            "magDb": -14.235835,
+            "phaseDeg": 82.65452
+          },
+          {
+            "freqHz": 913.281086,
+            "magDb": -7.643965,
+            "phaseDeg": 68.228568
+          },
+          {
+            "freqHz": 1057.874749,
+            "magDb": -4.057848,
+            "phaseDeg": 52.936704
+          },
+          {
+            "freqHz": 1225.360956,
+            "magDb": -1.865816,
+            "phaseDeg": 36.797227
+          },
+          {
+            "freqHz": 1419.36413,
+            "magDb": -0.629013,
+            "phaseDeg": 20.021628
+          },
+          {
+            "freqHz": 1644.082523,
+            "magDb": -0.193405,
+            "phaseDeg": 2.905092
+          },
+          {
+            "freqHz": 1904.379071,
+            "magDb": -0.517086,
+            "phaseDeg": -14.214085
+          },
+          {
+            "freqHz": 2205.886624,
+            "magDb": -1.632988,
+            "phaseDeg": -30.996206
+          },
+          {
+            "freqHz": 2555.129843,
+            "magDb": -3.677522,
+            "phaseDeg": -47.144598
+          },
+          {
+            "freqHz": 2959.666396,
+            "magDb": -7.036338,
+            "phaseDeg": -62.459311
+          },
+          {
+            "freqHz": 3428.250507,
+            "magDb": -13.049167,
+            "phaseDeg": -77.023766
+          },
+          {
+            "freqHz": 3971.022393,
+            "magDb": -41.35479,
+            "phaseDeg": -117.105973
+          },
+          {
+            "freqHz": 4599.727708,
+            "magDb": -14.539147,
+            "phaseDeg": 80.821753
+          },
+          {
+            "freqHz": 5327.971715,
+            "magDb": -8.971312,
+            "phaseDeg": 69.855381
+          },
+          {
+            "freqHz": 6171.513705,
+            "magDb": -6.083948,
+            "phaseDeg": 60.44851
+          },
+          {
+            "freqHz": 7148.608036,
+            "magDb": -4.290484,
+            "phaseDeg": 52.208519
+          },
+          {
+            "freqHz": 8280.399153,
+            "magDb": -3.089693,
+            "phaseDeg": 44.973515
+          },
+          {
+            "freqHz": 9591.379158,
+            "magDb": -2.253467,
+            "phaseDeg": 38.617161
+          },
+          {
+            "freqHz": 11109.917826,
+            "magDb": -1.657708,
+            "phaseDeg": 33.0269
+          },
+          {
+            "freqHz": 12868.876527,
+            "magDb": -1.227463,
+            "phaseDeg": 28.100452
+          },
+          {
+            "freqHz": 14906.319349,
+            "magDb": -0.914378,
+            "phaseDeg": 23.744818
+          },
+          {
+            "freqHz": 17266.336814,
+            "magDb": -0.685855,
+            "phaseDeg": 19.875007
+          },
+          {
+            "freqHz": 20000,
+            "magDb": -0.519285,
+            "phaseDeg": 16.41274
+          }
+        ]
+      },
+      "modulated1kHz1V": {
+        "durationSec": 1,
+        "tail50msStats": {
+          "mean": 0.008451,
+          "rms": 0.140311,
+          "peakPos": 0.351974,
+          "peakNeg": -0.238344,
+          "peakAbs": 0.351974,
+          "nonFiniteCount": 0
+        },
+        "vLfoRange": [
+          3.1,
+          3.4
+        ],
+        "rJfet0Range": [
+          866.334932,
+          2515893.658497
+        ],
+        "computeTimeMs": 66.363558,
+        "samplesPerSecond": 1446577
+      },
+      "feedback1kHz025V": {
+        "stats": {
+          "mean": -0.002029,
+          "rms": 0.110964,
+          "peakPos": 0.152948,
+          "peakNeg": -0.199902,
+          "peakAbs": 0.199902,
+          "nonFiniteCount": 0
+        },
+        "v2End": 4.987614
+      },
+      "stageSweep": [
+        {
+          "activeStages": 1,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.005936,
+            "rms": 0.100196,
+            "peakPos": 0.176697,
+            "peakNeg": -0.132961,
+            "peakAbs": 0.176697,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 2,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.000315,
+            "rms": 0.057008,
+            "peakPos": 0.113736,
+            "peakNeg": -0.086012,
+            "peakAbs": 0.113736,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 3,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": 0.007604,
+            "rms": 0.15983,
+            "peakPos": 0.241494,
+            "peakNeg": -0.239088,
+            "peakAbs": 0.241494,
+            "nonFiniteCount": 0
+          }
+        },
+        {
+          "activeStages": 4,
+          "v1Rest": 5.1,
+          "v2Rest": 5.1,
+          "sine1kStats": {
+            "mean": -0.00202,
+            "rms": 0.132542,
+            "peakPos": 0.181411,
+            "peakNeg": -0.220011,
+            "peakAbs": 0.220011,
+            "nonFiniteCount": 0
+          }
+        }
+      ]
+    }
+  ]
+}

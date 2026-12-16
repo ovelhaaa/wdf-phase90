@@ -1,0 +1,48 @@
+name: M1 DSP & Web CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun (matches repository bun.lock)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies reproducibly
+        run: bun install --frozen-lockfile
+
+      - name: Type-check (lint)
+        run: npm run lint
+
+      - name: Run DSP test suite
+        run: npm run test:dsp
+
+      - name: Run DSP benchmark & conditioning report
+        run: npm run benchmark:dsp
+
+      - name: Build web application
+        run: npm run build
+
+      - name: Upload validation report artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m1-validation-report
+          path: |
+            reports/m1-benchmark-report.json
+            baselines/m1-baseline-pre-fix.json
+            baselines/m1-baseline-post-fix.json
+          if-no-files-found: warn

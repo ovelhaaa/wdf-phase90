@@ -1,5 +1,11 @@
 import React, { useRef, useEffect, useState } from 'react';
-import { JFETParams, DEFAULT_2N5952_PARAMS } from '../dsp/wdfPhase90';
+import {
+  JFETParams,
+  DEFAULT_2N5952_PARAMS,
+  JfetModelType,
+  evaluateJfetPaperReference,
+  evaluateJfetSmoothMusical,
+} from '../dsp/wdfPhase90';
 
 interface JfetExplorerProps {
   jfetParams: JFETParams;
@@ -8,6 +14,7 @@ interface JfetExplorerProps {
   currentRJfet: number[];
   currentVds: number[];
   stageVp?: number[];
+  jfetModel?: JfetModelType;
 }
 
 export const JfetExplorer: React.FC<JfetExplorerProps> = ({
@@ -17,6 +24,7 @@ export const JfetExplorer: React.FC<JfetExplorerProps> = ({
   currentRJfet,
   currentVds,
   stageVp,
+  jfetModel = 'paper_reference',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [probeVgs, setProbeVgs] = useState(-1.75);
@@ -24,38 +32,14 @@ export const JfetExplorer: React.FC<JfetExplorerProps> = ({
 
   const { Vp, IS0, lambda } = jfetParams;
 
-  // Compute drain current id from Eq (11)
-  const computeId = (vgs: number, vds: number): number => {
-    const diff = vgs - Vp;
-    if (diff <= 0) return 0; // Cut-off
+  const evalJfet = (vgs: number, vds: number) =>
+    jfetModel === 'paper_reference'
+      ? evaluateJfetPaperReference(vgs, vds, Vp, IS0, lambda)
+      : evaluateJfetSmoothMusical(vgs, vds, Vp, IS0, lambda);
 
-    const vds_abs = Math.abs(vds);
-    if (diff >= vds_abs) {
-      // Ohmic region
-      const id = (2 * IS0 / (Vp * Vp)) * (diff - vds_abs / 2) * vds_abs;
-      return vds < 0 ? -id : id;
-    } else {
-      // Saturation region
-      const factor = (1 - vgs / Vp);
-      const id = IS0 * factor * factor * (1 + lambda * vds_abs);
-      return vds < 0 ? -id : id;
-    }
-  };
+  const computeId = (vgs: number, vds: number): number => evalJfet(vgs, vds).id;
 
-  // Compute channel resistance R_JFET from Eq (15) / (16)
-  const computeRJFETLocal = (vgs: number, vds: number): number => {
-    const diff = vgs - Vp;
-    if (diff <= 1e-4) return 1e8;
-    const v2_abs = Math.abs(vds);
-    if (diff >= v2_abs) {
-      const denom = 2 * IS0 * Math.max(1e-6, diff - v2_abs / 2);
-      return (Vp * Vp) / denom;
-    } else {
-      const factor = Math.max(1e-5, 1 - vgs / Vp);
-      const denom = IS0 * factor * factor * (1 + lambda * v2_abs);
-      return v2_abs / Math.max(1e-12, denom);
-    }
-  };
+  const computeRJFETLocal = (vgs: number, vds: number): number => evalJfet(vgs, vds).resistance;
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -5,7 +5,13 @@
  * and decoupling of DSP from React rendering.
  */
 
-import { MXRPhase90WDF, WDFSampleDiagnostics, LfoShapeType } from './wdfPhase90';
+import {
+  MXRPhase90WDF,
+  WDFSampleDiagnostics,
+  LfoShapeType,
+  ModelingProfile,
+  JfetModelType,
+} from './wdfPhase90';
 
 export type SoundSourceType =
   | 'guitar_riff'
@@ -61,6 +67,7 @@ export class AudioEngine {
   constructor(callbacks: AudioEngineCallbacks = {}) {
     this.callbacks = callbacks;
     this.wdf = new MXRPhase90WDF({
+      profile: 'vintage_musical',
       sampleRate: 44100,
       speedHz: 2.0,
       feedbackEnabled: false,
@@ -134,7 +141,7 @@ export class AudioEngine {
 
           this.oscTimeVin[this.oscWriteIndex] = sampleIn;
           this.oscTimeVout[this.oscWriteIndex] = sampleOut;
-          this.oscTimeV2[this.oscWriteIndex] = this.wdf.lastDiagnostics.v2;
+          this.oscTimeV2[this.oscWriteIndex] = this.wdf.lastDiagnostics.v2Relative;
           this.oscWriteIndex = (this.oscWriteIndex + 1) & 1023;
         }
       }
@@ -174,6 +181,14 @@ export class AudioEngine {
 
   public setAnalogWarmth(enabled: boolean): void {
     this.wdf.setAnalogWarmth(enabled);
+  }
+
+  public setProfile(profile: ModelingProfile): void {
+    this.wdf.setProfile(profile);
+  }
+
+  public setJfetModel(model: JfetModelType): void {
+    this.wdf.setJfetModel(model);
   }
 
   public setInputGain(val: number): void {

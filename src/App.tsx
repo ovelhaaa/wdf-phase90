@@ -19,7 +19,16 @@ import {
 } from 'lucide-react';
 
 import { AudioEngine, SoundSourceType } from './dsp/audioEngine';
-import { WDFSampleDiagnostics, DEFAULT_2N5952_PARAMS, JFETParams, LfoShapeType } from './dsp/wdfPhase90';
+import {
+  WDFSampleDiagnostics,
+  DEFAULT_2N5952_PARAMS,
+  JFETParams,
+  LfoShapeType,
+  ModelingProfile,
+  JfetModelType,
+  PAPER_REFERENCE_PRESET,
+  VINTAGE_MUSICAL_PRESET,
+} from './dsp/wdfPhase90';
 import { PedalView } from './components/PedalView';
 import { SoundSourceSelector } from './components/SoundSourceSelector';
 import { OscilloscopeCanvas } from './components/OscilloscopeCanvas';
@@ -47,27 +56,42 @@ export default function App() {
   const [lfoAmplitude, setLfoAmplitude] = useState(0.15);
   const [lfoDutyCycle, setLfoDutyCycle] = useState(0.65);
 
+  // Modeling profile & JFET model separation (M1.4 / M1.5)
+  const [profile, setProfile] = useState<ModelingProfile>('vintage_musical');
+  const [jfetModel, setJfetModel] = useState<JfetModelType>('smooth_musical');
+
   // Multi-paper discoveries & hardware parameters
   const [biasVoltage, setBiasVoltage] = useState(3.25);
   const [jfetMatchingSpread, setJfetMatchingSpread] = useState(0.03); // DAFx14 vintage matched set
   const [lfoShape, setLfoShape] = useState<LfoShapeType>('curved_analog'); // DAFx14 analog RC
-  const [analogWarmth, setAnalogWarmth] = useState(true); // Huovilainen DAFx05
+  const [analogWarmth, setAnalogWarmth] = useState(true); // Musical soft saturation
 
   // JFET parameters
-  const [jfetParams, setJfetParams] = useState<JFETParams>(DEFAULT_2N5952_PARAMS);
+  const [jfetParams, setJfetParams] = useState<JFETParams>({ ...DEFAULT_2N5952_PARAMS });
 
   // Live diagnostics from DSP
   const [diagnostics, setDiagnostics] = useState<WDFSampleDiagnostics>({
     vin: 0,
     vout: 0,
-    v1: 0,
-    v2: 0,
+    voutRawStage3: 0,
+    v1: 5.1,
+    v2: 5.1,
+    v1Absolute: 5.1,
+    v1Relative: 0,
+    v2Absolute: 5.1,
+    v2Relative: 0,
+    stageOutputsAbsolute: [5.1, 5.1, 5.1, 5.1],
     vLfo: 3.25,
     vgs: -1.85,
-    rJfet: [1200, 1200, 1200, 1200],
+    rJfet: [2225, 2225, 2225, 2225],
     vds: [0, 0, 0, 0],
-    breakFreqs: [800, 800, 800, 800],
+    breakFreqs: [1663, 1663, 1663, 1663],
     stageVp: [-2.021, -2.021, -2.021, -2.021],
+    capacitorWaves: {
+      c1WaveB: -5.1,
+      c2WavesB: [0, 0, 0, 0],
+      c3WaveB: -1.016,
+    },
   });
 
   // Active dashboard tab
@@ -97,14 +121,25 @@ export default function App() {
           setDiagnostics({
             vin: diag.vin,
             vout: diag.vout,
+            voutRawStage3: diag.voutRawStage3,
             v1: diag.v1,
             v2: diag.v2,
+            v1Absolute: diag.v1Absolute,
+            v1Relative: diag.v1Relative,
+            v2Absolute: diag.v2Absolute,
+            v2Relative: diag.v2Relative,
+            stageOutputsAbsolute: [...diag.stageOutputsAbsolute],
             vLfo: diag.vLfo,
             vgs: diag.vgs,
             rJfet: [...diag.rJfet],
             vds: [...diag.vds],
             breakFreqs: [...diag.breakFreqs],
-            stageVp: [...(diag.stageVp || [-2.021, -2.021, -2.021, -2.021])],
+            stageVp: [...diag.stageVp],
+            capacitorWaves: {
+              c1WaveB: diag.capacitorWaves.c1WaveB,
+              c2WavesB: [...diag.capacitorWaves.c2WavesB],
+              c3WaveB: diag.capacitorWaves.c3WaveB,
+            },
           });
         }
       }
@@ -185,6 +220,29 @@ export default function App() {
   const handleAnalogWarmthChange = (warmth: boolean) => {
     setAnalogWarmth(warmth);
     engine.setAnalogWarmth(warmth);
+  };
+
+  const handleProfileChange = (nextProfile: ModelingProfile) => {
+    setProfile(nextProfile);
+    engine.setProfile(nextProfile);
+    const preset = nextProfile === 'paper_reference' ? PAPER_REFERENCE_PRESET : VINTAGE_MUSICAL_PRESET;
+    setJfetModel(preset.jfetModel);
+    setSpeedHz(preset.speedHz);
+    setLfoOffset(preset.lfoOffset);
+    setBiasVoltage(preset.lfoOffset);
+    setLfoAmplitude(preset.lfoAmplitude);
+    setLfoDutyCycle(preset.lfoDutyCycle);
+    setLfoShape(preset.lfoShape);
+    setFeedbackEnabled(preset.feedbackEnabled);
+    setActiveStages(preset.activeStages);
+    setJfetMatchingSpread(preset.jfetMatchingSpread);
+    setAnalogWarmth(preset.analogWarmth);
+    setJfetParams({ ...preset.jfetParams });
+  };
+
+  const handleJfetModelChange = (model: JfetModelType) => {
+    setJfetModel(model);
+    engine.setJfetModel(model);
   };
 
   return (
@@ -299,6 +357,10 @@ export default function App() {
               onLfoShapeChange={handleLfoShapeChange}
               analogWarmth={analogWarmth}
               onAnalogWarmthChange={handleAnalogWarmthChange}
+              profile={profile}
+              onProfileChange={handleProfileChange}
+              jfetModel={jfetModel}
+              onJfetModelChange={handleJfetModelChange}
             />
           </div>
 
@@ -414,6 +476,7 @@ export default function App() {
                 currentRJfet={diagnostics.rJfet}
                 currentVds={diagnostics.vds}
                 stageVp={diagnostics.stageVp}
+                jfetModel={jfetModel}
               />
             )}
 

@@ -128,13 +128,12 @@ export const PaperCircuitView: React.FC = () => {
               {/* Schematic ASCII / Vector diagram */}
               <div className="my-3 p-3 bg-zinc-900 rounded font-mono text-[11px] text-emerald-400 overflow-x-auto border border-zinc-800">
                 <pre>{`
-  Vin ----[ R1: 10k ]---+-----------------(+)
-                        |                   |  \\
-                     [ C1: 10nF ]           |   >--- V1 (to Phase-Shifters)
-                        |                   |  /       |
-                       GND             +---(-)         |
-                                       |    |          |
-  Vref (5.1V) --[ R2: 470k ]-----------+----+----------+--[ RL: 1G ]-- GND
+  Vin --[ R1: 10k ]--[ C1: 10nF ]---+-------------(+)
+                                    |               |  \\
+  Vref (5.1V) ---[ R2: 470k ]-------+               |   >---+--- V1 (to Phase-Shifters)
+                                               +---(-)      |
+                                               |            +---[ RL: 1G ]-- GND
+                                               +------------+
                 `}</pre>
               </div>
 
@@ -148,7 +147,7 @@ export const PaperCircuitView: React.FC = () => {
 QI = [ [ 1, 0,  0, -1 ],
        [ 0, 1,  0, -1 ] ]`}</pre>
                   <div className="text-[10px] text-zinc-500 mt-2">
-                    Ports: 1: Vin (series R1), 2: RL (load V1), 3: C1, 4: Vref (series R2)
+                    Ports: 1: Vin+R1 (b1=-Vin), 2: C1 (10 nF, fc=33.16 Hz), 3: RL (norator load V1), 4: Vref+R2 (b4=+5.1V)
                   </div>
                 </div>
 
@@ -158,7 +157,7 @@ QI = [ [ 1, 0,  0, -1 ],
                     S = 2 QV^T (QI Z^-1 QV^T)^-1 QI Z^-1 - I
                   </div>
                   <div className="text-[10px] text-zinc-400 mt-2">
-                    Output voltage V1 across port 2: V1 = (a2 + b2)/2 = a2 / 2 (since adapted load b2 = 0).
+                    Output voltage V1 across port 3: V1 = (a3 + b3)/2 = a3 / 2 (adapted load b3 = 0, resting DC = +5.100 V).
                   </div>
                 </div>
               </div>
@@ -251,12 +250,11 @@ QI = [ [ 1, 0, 0, 0, -1, 0, 0, -1 ],
               <div className="my-3 p-3 bg-zinc-900 rounded font-mono text-[11px] text-cyan-400 overflow-x-auto border border-zinc-800">
                 <pre>{`
   V1 (dry) ---[ R6: 150k ]---+
-                             |
-  V2 (wet) ---[ R6: 150k ]---+---[ C3: 47nF ]---+---[ R7: 56k ]--- GND
-                             |                  |
-                            [ R6: 150k ]       [ R6: 150k ] (Output load)
-                             |                  |
-                            GND                Vout (to post-processing gain)
+                             +---[ R6: 150k ]---+---[ C3: 47nF ]---+--- Vout (fc=17.38 Hz)
+  V2 (wet) ---[ R6: 150k ]---+                  |                  |
+                                            [ R7: 56k ]        [ R6: 150k ]
+                                                |                  |
+                                               GND                GND
                 `}</pre>
               </div>
 

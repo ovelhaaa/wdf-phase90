@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Power, Disc, RefreshCw, Volume2, Sliders, Wrench, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
-import { LfoShapeType } from '../dsp/wdfPhase90';
+import { LfoShapeType, ModelingProfile, JfetModelType } from '../dsp/wdfPhase90';
 
 interface PedalViewProps {
   speedHz: number;
@@ -26,6 +26,10 @@ interface PedalViewProps {
   onLfoShapeChange: (shape: LfoShapeType) => void;
   analogWarmth: boolean;
   onAnalogWarmthChange: (warmth: boolean) => void;
+  profile: ModelingProfile;
+  onProfileChange: (profile: ModelingProfile) => void;
+  jfetModel: JfetModelType;
+  onJfetModelChange: (model: JfetModelType) => void;
 }
 
 export const PedalView: React.FC<PedalViewProps> = ({
@@ -51,6 +55,10 @@ export const PedalView: React.FC<PedalViewProps> = ({
   onLfoShapeChange,
   analogWarmth,
   onAnalogWarmthChange,
+  profile,
+  onProfileChange,
+  jfetModel,
+  onJfetModelChange,
 }) => {
   // Knob drag interaction
   const knobRef = useRef<HTMLDivElement>(null);
@@ -311,9 +319,74 @@ export const PedalView: React.FC<PedalViewProps> = ({
           <div className="mt-3 p-3.5 bg-zinc-950 rounded-xl border border-amber-500/40 text-xs font-mono text-zinc-300 space-y-3 shadow-inner">
             <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
               <span className="text-[11px] font-bold text-amber-400 uppercase">
-                PCB Trimmer & Hardware Tolerances
+                Modeling Profile & PCB Trimmers
               </span>
-              <span className="text-[9px] text-zinc-500">Eichas et al. DAFx14</span>
+              <span className="text-[9px] text-zinc-500">M1 Reference / Musical</span>
+            </div>
+
+            {/* 0. Modeling Profile (M1.5) */}
+            <div>
+              <div className="flex justify-between text-[11px] mb-1">
+                <span>DSP Modeling Profile:</span>
+                <strong className="text-emerald-400">
+                  {profile === 'paper_reference' ? 'Paper Reference' : 'Vintage / Musical'}
+                </strong>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  onClick={() => onProfileChange('paper_reference')}
+                  className={`py-1.5 px-2 rounded text-[10px] font-bold text-left border ${
+                    profile === 'paper_reference'
+                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                  }`}
+                >
+                  <div>Paper Reference</div>
+                  <div className="text-[8px] font-normal text-zinc-400">Strict DAFx24 (4 stg, 0% tol)</div>
+                </button>
+                <button
+                  onClick={() => onProfileChange('vintage_musical')}
+                  className={`py-1.5 px-2 rounded text-[10px] font-bold text-left border ${
+                    profile === 'vintage_musical'
+                      ? 'bg-amber-950/60 text-amber-300 border-amber-500'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                  }`}
+                >
+                  <div>Vintage / Musical</div>
+                  <div className="text-[8px] font-normal text-zinc-400">Mods &amp; musical approx.</div>
+                </button>
+              </div>
+            </div>
+
+            {/* 0b. JFET Model Selector (M1.4) */}
+            <div>
+              <div className="flex justify-between text-[11px] mb-1">
+                <span>JFET Resistance Model:</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  onClick={() => onJfetModelChange('paper_reference')}
+                  className={`py-1.5 px-2 rounded text-[10px] font-bold text-left border ${
+                    jfetModel === 'paper_reference'
+                      ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                  }`}
+                >
+                  <div>DAFx24 Piecewise</div>
+                  <div className="text-[8px] font-normal text-zinc-400">Shichman-Hodges (cutoff/ohmic/sat)</div>
+                </button>
+                <button
+                  onClick={() => onJfetModelChange('smooth_musical')}
+                  className={`py-1.5 px-2 rounded text-[10px] font-bold text-left border ${
+                    jfetModel === 'smooth_musical'
+                      ? 'bg-purple-950/60 text-purple-300 border-purple-500'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+                  }`}
+                >
+                  <div>Smooth Softplus (Exp.)</div>
+                  <div className="text-[8px] font-normal text-zinc-400">Experimental musical option</div>
+                </button>
+              </div>
             </div>
 
             {/* 1. Internal Bias Trimpot */}
