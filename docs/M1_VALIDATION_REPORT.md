@@ -45,14 +45,16 @@ Captured deterministically using fixed PRNG seed (`0x50483930`, Mulberry32) acro
 
 ### 2.3 Nonlinear Distortion Analysis (Frozen LFO @ `3.25 V`, `1 kHz` Sine, `96 kHz`, No Limiter)
 
+> **M2.1.4.2 Errata Note:** An audit during Milestone M2 identified a hand-transcription discrepancy in the `H1 (V)` column of the original M1 markdown table (`0.0258 / 0.1436 / 0.7859 V` and `0.0324 / 0.1617 / 0.6448 V`), whereas `H2/H1`, `H3/H1`, and `THD (%)` matched `reports/m1-benchmark-report.json` identically. The table below has been corrected to match the deterministic automated output in `reports/m1-benchmark-report.json` and `reports/m2-modulation-analysis.json` (single source of truth).
+
 | JFET Model | Input Amp | `H1` (V) | `H2 / H1` (dB) | `H3 / H1` (dB) | THD (%) | Physical Observation |
 |---|---:|---:|---:|---:|---:|---|
-| `paper_reference` | `0.05 V` | `0.0258` | `-36.63` | `-61.00` | `1.48%` | Mild asymmetric triode curvature |
-| `paper_reference` | `0.25 V` | `0.1436` | `-23.40` | `-36.11` | `6.94%` | Forward saturation onset (`vds > vov = 0.171 V`) while `H1` is near notch |
-| `paper_reference` | `1.00 V` | `0.7859` | `-27.98` | `-41.81` | `4.44%` | Signal-dependent notch shift boosts `H1` while absolute harmonic voltage grows monotonically; `+73 mV` physical JFET DC rectification on `V2` blocked natively by `C3` |
-| `smooth_musical` | `0.05 V` | `0.0324` | `-127.21` | `-99.62` | `0.001%` | Even harmonics suppressed by symmetric `|vds|` approximation |
-| `smooth_musical` | `0.25 V` | `0.1617` | `-127.21` | `-85.66` | `0.005%` | Quasi-linear small-signal response |
-| `smooth_musical` | `1.00 V` | `0.6448` | `-127.21` | `-73.58` | `0.021%` | Only odd-order Early-effect harmonics remain |
+| `paper_reference` | `0.05 V` | `0.0278` | `-36.63` | `-61.00` | `1.48%` | Mild asymmetric triode curvature |
+| `paper_reference` | `0.25 V` | `0.1878` | `-23.40` | `-36.11` | `6.94%` | Forward saturation onset (`vds > vov = 0.171 V`) while `H1` is near notch |
+| `paper_reference` | `1.00 V` | `0.6206` | `-27.98` | `-41.81` | `4.44%` | Signal-dependent notch shift boosts `H1` while absolute harmonic voltage grows monotonically; DC rectification on `V2` blocked natively by `C3` |
+| `smooth_musical` | `0.05 V` | `0.0274` | `-127.21` | `-99.62` | `0.001%` | Even harmonics suppressed by symmetric `|vds|` approximation |
+| `smooth_musical` | `0.25 V` | `0.1370` | `-127.21` | `-85.66` | `0.005%` | Quasi-linear small-signal response |
+| `smooth_musical` | `1.00 V` | `0.5462` | `-127.21` | `-73.58` | `0.021%` | Only odd-order Early-effect harmonics remain |
 
 ---
 

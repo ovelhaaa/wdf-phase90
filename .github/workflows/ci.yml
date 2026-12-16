@@ -1,4 +1,4 @@
-name: M1 DSP & Web CI
+name: M1/M2 DSP, Scientific Validation & Web CI
 
 on:
   push:
@@ -27,22 +27,29 @@ jobs:
       - name: Type-check (lint)
         run: npm run lint
 
-      - name: Run DSP test suite
+      - name: Run M1 + M2 DSP & validation test suite
         run: npm run test:dsp
 
-      - name: Run DSP benchmark & conditioning report
+      - name: Run M1 DSP benchmark & conditioning report
         run: npm run benchmark:dsp
+
+      - name: Inspect reference manifest (offline-safe)
+        run: npm run references:inspect
+
+      - name: Run M2 offline-safe scientific validation suite
+        run: npm run validate:all
 
       - name: Build web application
         run: npm run build
 
-      - name: Upload validation report artifact
+      - name: Upload validation report artifacts
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m1-validation-report
+          name: m1-m2-validation-reports
           path: |
             reports/m1-benchmark-report.json
+            reports/m2-*.json
             baselines/m1-baseline-pre-fix.json
             baselines/m1-baseline-post-fix.json
           if-no-files-found: warn

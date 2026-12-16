@@ -22,7 +22,7 @@
  *   LTspice, Faust vaeffects.lib, or polimi-ispl MATLAB) is supplied; otherwise 'pending'.
  */
 
-import { MXRPhase90WDF, OutputGainMode } from './wdfPhase90';
+import { MXRPhase90WDF, OutputGainMode, WDFConfigurationSnapshot } from './wdfPhase90';
 
 export interface ExternalReferenceVector {
   sourceLabel: string;            // e.g. 'LTspice MXRphase90.asc' | 'polimi-ispl MATLAB' | 'Faust vaeffects.lib'
@@ -44,8 +44,10 @@ export interface PaperReportedMetrics {
 
 export interface LocalComputedMetrics {
   profile: 'paper_reference';
+  effectiveProfile: WDFConfigurationSnapshot['effectiveProfile'];
   jfetModel: 'paper_reference';
   outputGainMode: OutputGainMode;
+  configurationSnapshot: WDFConfigurationSnapshot;
   computeTimeMs: number;
   samplesPerSecond: number;
   realtimeFactor: number;
@@ -92,6 +94,8 @@ export interface BenchmarkResult {
   // Coherent-gain-normalized Hann DFT spectrum (100 Hz - 20 kHz)
   freqArray: number[];
   magDbArray: number[];
+  // Full effective configuration snapshot (M2.1.4.4)
+  configurationSnapshot: WDFConfigurationSnapshot;
   // Explicitly separated metric groups (M1.8)
   paperReportedMetrics: PaperReportedMetrics;
   localComputedMetrics: LocalComputedMetrics;
@@ -311,10 +315,14 @@ export function runPaperBenchmark(
       'Values reported in DAFx-24 for the authors MATLAB model vs LTspice; NOT measured on this TypeScript implementation.',
   };
 
+  const configurationSnapshot = p90.getConfigurationSnapshot();
+
   const localComputedMetrics: LocalComputedMetrics = {
     profile: 'paper_reference',
+    effectiveProfile: configurationSnapshot.effectiveProfile,
     jfetModel: 'paper_reference',
     outputGainMode,
+    configurationSnapshot,
     computeTimeMs,
     samplesPerSecond,
     realtimeFactor: samplesPerSecond / fs,
@@ -348,6 +356,7 @@ export function runPaperBenchmark(
     rJfetArray,
     freqArray,
     magDbArray,
+    configurationSnapshot,
     paperReportedMetrics,
     localComputedMetrics,
     externalReferenceComparison,

@@ -1,16 +1,21 @@
 /**
- * Studio-Grade Web Audio Engine for MXR Phase 90 WDF Simulator
- * Features ultra-fast WDF processing, click-free bandlimited sound generators,
- * 1024-sample audio buffer headroom for zero-latency glitch-free playback,
- * and decoupling of DSP from React rendering.
+ * Studio-Grade Web Audio Engine for MXR Phase 90 WDF Simulator (M2.12 Transparent Audio Path)
+ *
+ * Separates two explicit monitoring paths:
+ * - 'listening': Signal passes through DynamicsCompressorNode safety limiter (with gain-reduction metering).
+ * - 'analysis':  Bypasses DynamicsCompressorNode completely, measures raw DSP peak/clipping directly
+ *                on the WDF output, and smoothly applies configurable monitoring attenuation (default -6 dB)
+ *                so toggling the limiter off NEVER causes an abrupt loudness jump.
+ *
+ * Note: AudioWorklet migration is intentionally deferred to M3.
  */
 
 import {
   MXRPhase90WDF,
-  WDFSampleDiagnostics,
   LfoShapeType,
   ModelingProfile,
   JfetModelType,
+  WDFPhase90Config,
 } from './wdfPhase90';
 
 export type SoundSourceType =
@@ -22,6 +27,18 @@ export type SoundSourceType =
   | 'pink_noise'
   | 'mic'
   | 'file';
+
+export type AudioPathMode = 'listening' | 'analysis';
+
+export interface AudioPathTelemetry {
+  mode: AudioPathMode;
+  limiterActive: boolean;
+  limiterReductionDb: number;
+  analysisMonitorAttenuationDb: number;
+  rawDspPeakAbs: number;
+  rawDspClipCount: number;
+  isClippingRawDsp: boolean;
+}
 
 export interface AudioEngineCallbacks {
   onStateChange?: (isPlaying: boolean, isBypassed: boolean) => void;
@@ -35,8 +52,10 @@ export class AudioEngine {
   // Nodes
   private scriptNode: ScriptProcessorNode | null = null;
   private inputGainNode: GainNode | null = null;
-  private outputGainNode: GainNode | null = null;
+  private listeningBranchGain: GainNode | null = null;
+  private analysisBranchGain: GainNode | null = null;
   private limiterNode: DynamicsCompressorNode | null = null;
+  private outputGainNode: GainNode | null = null;
 
   // Analysers
   public inputAnalyser: AnalyserNode | null = null;
@@ -49,6 +68,12 @@ export class AudioEngine {
   public outputVolume: number = 0.85;
   public currentSource: SoundSourceType = 'guitar_riff';
 
+  // M2.12 Transparent Audio Path state
+  public audioPathMode: AudioPathMode = 'listening';
+  public analysisMonitorAttenuationDb: number = -6.0;
+  public rawDspPeakAbs: number = 0.0;
+  public rawDspClipCount: number = 0;
+
   // Sound generator timers & nodes
   private synthInterval: number | null = null;
   private sourceNodes: AudioNode[] = [];
@@ -56,7 +81,7 @@ export class AudioEngine {
   private audioBufferSource: AudioBufferSourceNode | null = null;
   private micStream: MediaStream | null = null;
 
-  // Oscilloscope ring buffers
+  // Oscilloscope ring buffers (captured directly on raw DSP output, BEFORE limiter/monitor gain)
   public oscTimeVin: Float32Array = new Float32Array(1024);
   public oscTimeVout: Float32Array = new Float32Array(1024);
   public oscTimeV2: Float32Array = new Float32Array(1024);
@@ -75,6 +100,10 @@ export class AudioEngine {
     });
   }
 
+  public getAudioContext(): AudioContext | null {
+    return this.ctx;
+  }
+
   public async initAudioContext(): Promise<void> {
     if (this.ctx && this.ctx.state !== 'closed') {
       if (this.ctx.state === 'suspended') {
@@ -89,14 +118,15 @@ export class AudioEngine {
     this.ctx = new AudioContextClass({ latencyHint: 'interactive' });
     this.wdf.setSampleRate(this.ctx.sampleRate);
 
-    // Master nodes
     this.inputGainNode = this.ctx.createGain();
     this.inputGainNode.gain.value = this.inputGain;
 
+    // Parallel monitoring branches (click-free smooth crossfade between Listening & Analysis modes)
+    this.listeningBranchGain = this.ctx.createGain();
+    this.analysisBranchGain = this.ctx.createGain();
     this.outputGainNode = this.ctx.createGain();
-    this.outputGainNode.gain.value = this.outputVolume;
 
-    // Safety transparent brickwall limiter to protect hearing and prevent clipping
+    // Safety brickwall limiter (ONLY active in 'listening' mode)
     this.limiterNode = this.ctx.createDynamicsCompressor();
     this.limiterNode.threshold.value = -1.0;
     this.limiterNode.knee.value = 3.0;
@@ -114,8 +144,6 @@ export class AudioEngine {
 
     this.inputGainNode.connect(this.inputAnalyser);
 
-    // Buffer size of 1024 provides 23ms of stable audio thread buffer
-    // ensuring completely glitch-free, crackle-free playback
     const bufferSize = 1024;
     this.scriptNode = this.ctx.createScriptProcessor(bufferSize, 1, 1);
 
@@ -124,10 +152,16 @@ export class AudioEngine {
       const output = e.outputBuffer.getChannelData(0);
       const len = input.length;
 
+      // Decay live peak slowly per block (~23 ms)
+      let blockPeak = this.rawDspPeakAbs * 0.92;
+
       if (this.isBypassed) {
         for (let i = 0; i < len; i++) {
           const s = input[i];
           output[i] = s;
+          const absS = Math.abs(s);
+          if (absS > blockPeak) blockPeak = absS;
+          if (absS > 1.0) this.rawDspClipCount++;
           this.oscTimeVin[this.oscWriteIndex] = s;
           this.oscTimeVout[this.oscWriteIndex] = s;
           this.oscTimeV2[this.oscWriteIndex] = s;
@@ -139,20 +173,98 @@ export class AudioEngine {
           const sampleOut = this.wdf.processSample(sampleIn);
           output[i] = sampleOut;
 
+          const absOut = Math.abs(sampleOut);
+          if (absOut > blockPeak) blockPeak = absOut;
+          if (absOut > 1.0) this.rawDspClipCount++;
+
           this.oscTimeVin[this.oscWriteIndex] = sampleIn;
           this.oscTimeVout[this.oscWriteIndex] = sampleOut;
           this.oscTimeV2[this.oscWriteIndex] = this.wdf.lastDiagnostics.v2Relative;
           this.oscWriteIndex = (this.oscWriteIndex + 1) & 1023;
         }
       }
+      this.rawDspPeakAbs = blockPeak;
     };
 
-    // Chain: inputGain -> scriptNode -> outputGain -> limiter -> outputAnalyser -> destination
+    // Dual-path routing:
+    //   Listening: scriptNode -> listeningBranchGain -> limiterNode -> outputGainNode -> outputAnalyser -> destination
+    //   Analysis:  scriptNode -> analysisBranchGain -> outputGainNode (attenuated safely) -> outputAnalyser -> destination
     this.inputGainNode.connect(this.scriptNode);
-    this.scriptNode.connect(this.outputGainNode);
-    this.outputGainNode.connect(this.limiterNode);
-    this.limiterNode.connect(this.outputAnalyser);
+
+    this.scriptNode.connect(this.listeningBranchGain);
+    this.listeningBranchGain.connect(this.limiterNode);
+    this.limiterNode.connect(this.outputGainNode);
+
+    this.scriptNode.connect(this.analysisBranchGain);
+    this.analysisBranchGain.connect(this.outputGainNode);
+
+    this.outputGainNode.connect(this.outputAnalyser);
     this.outputAnalyser.connect(this.ctx.destination);
+
+    this.applyAudioPathRouting(true);
+  }
+
+  private applyAudioPathRouting(immediate: boolean = false): void {
+    if (
+      !this.ctx ||
+      !this.listeningBranchGain ||
+      !this.analysisBranchGain ||
+      !this.outputGainNode
+    ) {
+      return;
+    }
+
+    const now = this.ctx.currentTime;
+    const isListening = this.audioPathMode === 'listening';
+    const monitorScale = isListening
+      ? this.outputVolume
+      : this.outputVolume * Math.pow(10, this.analysisMonitorAttenuationDb / 20);
+
+    if (immediate) {
+      this.listeningBranchGain.gain.setValueAtTime(isListening ? 1.0 : 0.0, now);
+      this.analysisBranchGain.gain.setValueAtTime(isListening ? 0.0 : 1.0, now);
+      this.outputGainNode.gain.setValueAtTime(monitorScale, now);
+    } else {
+      // Smooth 25 ms ramp prevents clicks and abrupt volume jumps when toggling limiter off
+      this.listeningBranchGain.gain.setTargetAtTime(isListening ? 1.0 : 0.0, now, 0.025);
+      this.analysisBranchGain.gain.setTargetAtTime(isListening ? 0.0 : 1.0, now, 0.025);
+      this.outputGainNode.gain.setTargetAtTime(monitorScale, now, 0.025);
+    }
+  }
+
+  public setAudioPathMode(mode: AudioPathMode): void {
+    this.audioPathMode = mode;
+    this.applyAudioPathRouting(false);
+  }
+
+  public setAnalysisMonitorAttenuationDb(db: number): void {
+    this.analysisMonitorAttenuationDb = Math.max(-24, Math.min(0, db));
+    this.applyAudioPathRouting(false);
+  }
+
+  public resetClipCounter(): void {
+    this.rawDspClipCount = 0;
+    this.rawDspPeakAbs = 0;
+  }
+
+  public getAudioPathTelemetry(): AudioPathTelemetry {
+    const limiterReductionDb =
+      this.audioPathMode === 'listening' && this.limiterNode
+        ? this.limiterNode.reduction
+        : 0.0;
+    return {
+      mode: this.audioPathMode,
+      limiterActive: this.audioPathMode === 'listening',
+      limiterReductionDb,
+      analysisMonitorAttenuationDb: this.analysisMonitorAttenuationDb,
+      rawDspPeakAbs: this.rawDspPeakAbs,
+      rawDspClipCount: this.rawDspClipCount,
+      isClippingRawDsp: this.rawDspPeakAbs > 1.0,
+    };
+  }
+
+  public applyPresetConfig(config: WDFPhase90Config): void {
+    this.wdf.setParameters(config);
   }
 
   public setSpeed(speedHz: number): void {
@@ -200,9 +312,7 @@ export class AudioEngine {
 
   public setOutputVolume(val: number): void {
     this.outputVolume = val;
-    if (this.outputGainNode && this.ctx) {
-      this.outputGainNode.gain.setTargetAtTime(val, this.ctx.currentTime, 0.02);
-    }
+    this.applyAudioPathRouting(false);
   }
 
   public toggleBypass(): boolean {
@@ -310,11 +420,8 @@ export class AudioEngine {
     }
   }
 
-  // --- Sound Source 1: Authentic Plucked Guitar Riff (Warm, Click-Free) ---
   private startGuitarRiffGenerator(): void {
     if (!this.ctx || !this.inputGainNode) return;
-
-    // Classic funky blues riff in E: E3, G3, A3, Bb3, B3, D4, E4
     const riff = [
       { f: 164.81, dur: 0.22 },
       { f: 196.00, dur: 0.22 },
@@ -342,20 +449,17 @@ export class AudioEngine {
       const filter = this.ctx.createBiquadFilter();
       const noteGain = this.ctx.createGain();
 
-      // Bandlimited guitar timbre: sawtooth with triangle body
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(note.f, now);
 
       oscSub.type = 'triangle';
       oscSub.frequency.setValueAtTime(note.f, now);
 
-      // Guitar pickup cabinet filter: resonant lowpass rolling off harsh highs
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(2200, now);
       filter.frequency.exponentialRampToValueAtTime(750, now + note.dur);
       filter.Q.setValueAtTime(1.8, now);
 
-      // Smooth envelope: 5ms soft attack (no click), realistic plucked string decay
       noteGain.gain.setValueAtTime(0.0001, now);
       noteGain.gain.linearRampToValueAtTime(0.25, now + 0.006);
       noteGain.gain.exponentialRampToValueAtTime(0.12, now + 0.08);
@@ -376,16 +480,13 @@ export class AudioEngine {
     this.synthInterval = window.setInterval(playNextNote, 280);
   }
 
-  // --- Sound Source 2: Sustained Clean Guitar Chords ---
   private startGuitarChordsGenerator(): void {
     if (!this.ctx || !this.inputGainNode) return;
-
-    // Rich chords: Em9, A13, Cmaj7, B7#9
     const chords = [
-      [82.41, 123.47, 164.81, 196.00, 246.94, 293.66], // Em9
-      [110.00, 164.81, 220.00, 277.18, 329.63, 440.00], // A13
-      [130.81, 164.81, 196.00, 246.94, 329.63, 392.00], // Cmaj7
-      [123.47, 155.56, 220.00, 246.94, 311.13, 369.99], // B7#9
+      [82.41, 123.47, 164.81, 196.00, 246.94, 293.66],
+      [110.00, 164.81, 220.00, 277.18, 329.63, 440.00],
+      [130.81, 164.81, 196.00, 246.94, 329.63, 392.00],
+      [123.47, 155.56, 220.00, 246.94, 311.13, 369.99],
     ];
     let chordIdx = 0;
 
@@ -397,7 +498,7 @@ export class AudioEngine {
       const now = this.ctx.currentTime;
       chord.forEach((freq, i) => {
         if (!this.ctx || !this.inputGainNode) return;
-        const stagger = i * 0.022; // finger strumming delay
+        const stagger = i * 0.022;
 
         const osc = this.ctx.createOscillator();
         const filter = this.ctx.createBiquadFilter();
@@ -428,15 +529,13 @@ export class AudioEngine {
     this.synthInterval = window.setInterval(playChord, 2200);
   }
 
-  // --- Sound Source 3: Warm Analog Polyphonic Synth Pad ---
   private startSynthPadGenerator(): void {
     if (!this.ctx || !this.inputGainNode) return;
-
     const chords = [
-      [130.81, 196.00, 261.63, 329.63, 392.00], // Cmaj9
-      [146.83, 220.00, 261.63, 349.23, 440.00], // Dm9
-      [110.00, 164.81, 220.00, 261.63, 329.63], // Am7
-      [98.00, 146.83, 196.00, 246.94, 293.66],  // G/B
+      [130.81, 196.00, 261.63, 329.63, 392.00],
+      [146.83, 220.00, 261.63, 349.23, 440.00],
+      [110.00, 164.81, 220.00, 261.63, 329.63],
+      [98.00, 146.83, 196.00, 246.94, 293.66],
     ];
     let padIdx = 0;
 
@@ -467,7 +566,7 @@ export class AudioEngine {
         osc1.type = 'sawtooth';
         osc1.frequency.setValueAtTime(freq, now);
         osc2.type = 'sawtooth';
-        osc2.frequency.setValueAtTime(freq * 1.003, now); // subtle analog chorusing
+        osc2.frequency.setValueAtTime(freq * 1.003, now);
 
         osc1.connect(padFilter);
         osc2.connect(padFilter);
@@ -485,13 +584,11 @@ export class AudioEngine {
     this.synthInterval = window.setInterval(playPad, 3000);
   }
 
-  // --- Sound Source 4: Pure 1 kHz Sine Wave (Paper Benchmark, Section 5) ---
   private startSineGenerator(freq: number): void {
     if (!this.ctx || !this.inputGainNode) return;
-
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    gain.gain.value = 0.5; // clean comfortable reference amplitude
+    gain.gain.value = 0.5;
     osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
     osc.connect(gain);
@@ -500,10 +597,8 @@ export class AudioEngine {
     this.sourceNodes.push(osc);
   }
 
-  // --- Sound Source 5: Smooth Frequency Chirp (100 Hz -> 10 kHz) ---
   private startChirpGenerator(): void {
     if (!this.ctx || !this.inputGainNode) return;
-
     const sweepDuration = 4.0;
     const playChirp = () => {
       if (!this.ctx || !this.isRunning || !this.inputGainNode) return;
@@ -531,15 +626,12 @@ export class AudioEngine {
     this.synthInterval = window.setInterval(playChirp, sweepDuration * 1000);
   }
 
-  // --- Sound Source 6: Bandpass-Shaped Pink Noise (For Notch View) ---
   private startPinkNoiseGenerator(): void {
     if (!this.ctx || !this.inputGainNode) return;
-
     const bufferSize = this.ctx.sampleRate * 2;
     const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const output = noiseBuffer.getChannelData(0);
 
-    // Paul Kellet's filter for true pink noise
     let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
     for (let i = 0; i < bufferSize; i++) {
       const white = Math.random() * 2 - 1;
@@ -557,7 +649,6 @@ export class AudioEngine {
     noiseSource.buffer = noiseBuffer;
     noiseSource.loop = true;
 
-    // Filter to roll off sub-rumble and extreme piercing highs
     const bpFilter = this.ctx.createBiquadFilter();
     bpFilter.type = 'bandpass';
     bpFilter.frequency.value = 1500;
@@ -569,7 +660,6 @@ export class AudioEngine {
     this.sourceNodes.push(noiseSource);
   }
 
-  // --- Sound Source 7: Microphone / Line Input ---
   private async startMicInput(): Promise<void> {
     if (!this.ctx || !this.inputGainNode) return;
     if (!navigator?.mediaDevices?.getUserMedia) {
@@ -606,18 +696,15 @@ export class AudioEngine {
     }
   }
 
-  // --- Sound Source 8: Uploaded Audio File ---
   public async loadAudioFile(file: File): Promise<void> {
     if (!this.ctx) await this.initAudioContext();
     if (!this.ctx) return;
-
     const arrayBuffer = await file.arrayBuffer();
     this.uploadedAudioBuffer = await this.ctx.decodeAudioData(arrayBuffer);
   }
 
   private playUploadedFile(): void {
     if (!this.ctx || !this.inputGainNode || !this.uploadedAudioBuffer) return;
-
     this.audioBufferSource = this.ctx.createBufferSource();
     this.audioBufferSource.buffer = this.uploadedAudioBuffer;
     this.audioBufferSource.loop = true;

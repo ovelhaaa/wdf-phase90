@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Activity,
   Sliders,
@@ -11,14 +11,19 @@ import {
   Waves,
   Award,
   BookOpen,
-  Volume2,
-  RefreshCw,
   ExternalLink,
-  Layers,
-  Sparkles,
+  GitCompare,
+  ShieldCheck,
+  Gauge,
+  AlertTriangle,
 } from 'lucide-react';
 
-import { AudioEngine, SoundSourceType } from './dsp/audioEngine';
+import {
+  AudioEngine,
+  AudioPathMode,
+  AudioPathTelemetry,
+  SoundSourceType,
+} from './dsp/audioEngine';
 import {
   WDFSampleDiagnostics,
   DEFAULT_2N5952_PARAMS,
@@ -28,7 +33,9 @@ import {
   JfetModelType,
   PAPER_REFERENCE_PRESET,
   VINTAGE_MUSICAL_PRESET,
+  ProfileStatusReport,
 } from './dsp/wdfPhase90';
+import { MusicalPreset } from './dsp/musicalPresets';
 import { PedalView } from './components/PedalView';
 import { SoundSourceSelector } from './components/SoundSourceSelector';
 import { OscilloscopeCanvas } from './components/OscilloscopeCanvas';
@@ -37,8 +44,9 @@ import { JfetExplorer } from './components/JfetExplorer';
 import { LfoInspector } from './components/LfoInspector';
 import { PaperCircuitView } from './components/PaperCircuitView';
 import { BenchmarkView } from './components/BenchmarkView';
+import { ReferenceLabView } from './components/ReferenceLabView';
 
-type TabType = 'scope' | 'spectrum' | 'jfet' | 'lfo' | 'circuit' | 'benchmark';
+type TabType = 'scope' | 'spectrum' | 'jfet' | 'lfo' | 'circuit' | 'benchmark' | 'reflab';
 
 export default function App() {
   const [engine] = useState(() => new AudioEngine());
@@ -98,6 +106,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabType>('scope');
   const [micNotice, setMicNotice] = useState<string | null>(null);
 
+  // M2.12 Transparent Audio Path & M2.1.4.4 Profile Canonicality status
+  const [audioPathMode, setAudioPathMode] = useState<AudioPathMode>('listening');
+  const [audioTelemetry, setAudioTelemetry] = useState<AudioPathTelemetry>(() =>
+    engine.getAudioPathTelemetry(),
+  );
+  const [profileStatus, setProfileStatus] = useState<ProfileStatusReport>(() =>
+    engine.wdf.getProfileStatus(),
+  );
+
   // Register engine callbacks & poll diagnostics smoothly via requestAnimationFrame
   useEffect(() => {
     engine.callbacks = {
@@ -141,6 +158,7 @@ export default function App() {
               c3WaveB: diag.capacitorWaves.c3WaveB,
             },
           });
+          setAudioTelemetry(engine.getAudioPathTelemetry());
         }
       }
       animId = requestAnimationFrame(pollLoop);
@@ -149,6 +167,10 @@ export default function App() {
 
     return () => cancelAnimationFrame(animId);
   }, [engine]);
+
+  const refreshProfileStatus = () => {
+    setProfileStatus(engine.wdf.getProfileStatus());
+  };
 
   const handleTogglePlay = async () => {
     if (isPlaying) {
@@ -165,16 +187,19 @@ export default function App() {
   const handleSpeedChange = (speed: number) => {
     setSpeedHz(speed);
     engine.setSpeed(speed);
+    refreshProfileStatus();
   };
 
   const handleFeedbackChange = (enabled: boolean) => {
     setFeedbackEnabled(enabled);
     engine.setFeedback(enabled);
+    refreshProfileStatus();
   };
 
   const handleStagesChange = (stages: number) => {
     setActiveStages(stages);
     engine.setStages(stages);
+    refreshProfileStatus();
   };
 
   const handleSourceSelect = async (source: SoundSourceType, file?: File) => {
@@ -187,9 +212,11 @@ export default function App() {
 
   const handleLfoParamsChange = (offset: number, amplitude: number, dutyCycle: number) => {
     setLfoOffset(offset);
+    setBiasVoltage(offset);
     setLfoAmplitude(amplitude);
     setLfoDutyCycle(dutyCycle);
     engine.wdf.setLfoParams(offset, amplitude, dutyCycle);
+    refreshProfileStatus();
   };
 
   const handleInputGainChange = (gain: number) => {
@@ -204,22 +231,27 @@ export default function App() {
 
   const handleBiasVoltageChange = (v: number) => {
     setBiasVoltage(v);
+    setLfoOffset(v);
     engine.setBiasVoltage(v);
+    refreshProfileStatus();
   };
 
   const handleJfetMatchingSpreadChange = (spread: number) => {
     setJfetMatchingSpread(spread);
     engine.setJfetMatchingSpread(spread);
+    refreshProfileStatus();
   };
 
   const handleLfoShapeChange = (shape: LfoShapeType) => {
     setLfoShape(shape);
     engine.setLfoShape(shape);
+    refreshProfileStatus();
   };
 
   const handleAnalogWarmthChange = (warmth: boolean) => {
     setAnalogWarmth(warmth);
     engine.setAnalogWarmth(warmth);
+    refreshProfileStatus();
   };
 
   const handleProfileChange = (nextProfile: ModelingProfile) => {
@@ -238,11 +270,45 @@ export default function App() {
     setJfetMatchingSpread(preset.jfetMatchingSpread);
     setAnalogWarmth(preset.analogWarmth);
     setJfetParams({ ...preset.jfetParams });
+    refreshProfileStatus();
   };
 
   const handleJfetModelChange = (model: JfetModelType) => {
     setJfetModel(model);
     engine.setJfetModel(model);
+    refreshProfileStatus();
+  };
+
+  const handleToggleAudioPathMode = () => {
+    const next: AudioPathMode = audioPathMode === 'listening' ? 'analysis' : 'listening';
+    setAudioPathMode(next);
+    engine.setAudioPathMode(next);
+    setAudioTelemetry(engine.getAudioPathTelemetry());
+  };
+
+  const handleResetClipCounter = () => {
+    engine.resetClipCounter();
+    setAudioTelemetry(engine.getAudioPathTelemetry());
+  };
+
+  const handleApplyMusicalPreset = (preset: MusicalPreset) => {
+    const cfg = preset.config;
+    engine.applyPresetConfig(cfg);
+    const snap = engine.wdf.getConfigurationSnapshot();
+    setProfile(snap.profile);
+    setJfetModel(snap.jfetModel);
+    setSpeedHz(snap.speedHz);
+    setLfoOffset(snap.lfoOffset);
+    setBiasVoltage(snap.lfoOffset);
+    setLfoAmplitude(snap.lfoAmplitude);
+    setLfoDutyCycle(snap.lfoDutyCycle);
+    setLfoShape(snap.lfoShape);
+    setFeedbackEnabled(snap.feedbackEnabled);
+    setActiveStages(snap.activeStages);
+    setJfetMatchingSpread(snap.jfetMatchingSpread);
+    setAnalogWarmth(snap.analogWarmth);
+    setJfetParams({ ...snap.jfetParams });
+    refreshProfileStatus();
   };
 
   return (
@@ -268,10 +334,72 @@ export default function App() {
           </div>
         </div>
 
-        {/* Status Indicators */}
-        <div className="flex items-center gap-3 text-xs font-mono">
-          <div className="hidden md:flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-lg border border-zinc-800">
-            <span className="text-zinc-500">SAMPLING:</span>
+        {/* Status Indicators & M2.12 Transparent Audio Path */}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono">
+          {profileStatus.effectiveProfile === 'paper_reference_modified' && (
+            <div
+              title={`Modified from canonical paper_reference: ${profileStatus.divergentParameters.join(', ')}`}
+              className="flex items-center gap-1.5 bg-amber-500/15 text-amber-300 border border-amber-500/40 px-2.5 py-1.5 rounded-lg"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+              <span className="font-bold">PAPER REF (MODIFIED)</span>
+            </div>
+          )}
+
+          {/* M2.12 Listening vs Analysis Audio Path Toggle */}
+          <button
+            onClick={handleToggleAudioPathMode}
+            title={
+              audioPathMode === 'listening'
+                ? 'Listening Mode: Safety DynamicsCompressorNode limiter active. Click to switch to transparent Analysis Mode (limiter bypassed, -6 dB safe monitor attenuation).'
+                : 'Analysis Mode: DynamicsCompressorNode BYPASSED for unmodified WDF output monitoring (-6 dB safe monitor attenuation). Click to restore Listening Mode.'
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-all ${
+              audioPathMode === 'analysis'
+                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40 hover:bg-cyan-500/25'
+                : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+            }`}
+          >
+            {audioPathMode === 'listening' ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+            )}
+            <span className="font-semibold">
+              {audioPathMode === 'listening' ? 'LISTENING (LIM ON)' : 'ANALYSIS (LIM BYP)'}
+            </span>
+          </button>
+
+          {/* Raw Peak / Limiter GR Telemetry */}
+          {audioPathMode === 'analysis' ? (
+            <button
+              onClick={handleResetClipCounter}
+              title="Raw WDF DSP peak (pre-monitor attenuation). Click to reset peak/clip counters."
+              className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border ${
+                audioTelemetry.rawDspClipCount > 0
+                  ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                  : 'bg-zinc-950 text-cyan-300 border-zinc-800'
+              }`}
+            >
+              <span className="text-zinc-500">RAW PK:</span>
+              <span className="font-bold">{audioTelemetry.rawDspPeakAbs.toFixed(2)}V</span>
+              {audioTelemetry.rawDspClipCount > 0 && (
+                <span className="text-rose-400 font-bold">
+                  CLIP({audioTelemetry.rawDspClipCount})
+                </span>
+              )}
+            </button>
+          ) : (
+            <div className="hidden lg:flex items-center gap-1.5 bg-zinc-950 px-2.5 py-1.5 rounded-lg border border-zinc-800">
+              <span className="text-zinc-500">LIM GR:</span>
+              <span className="text-zinc-300 font-semibold">
+                {audioTelemetry.limiterReductionDb.toFixed(1)} dB
+              </span>
+            </div>
+          )}
+
+          <div className="hidden xl:flex items-center gap-2 bg-zinc-950 px-3 py-1.5 rounded-lg border border-zinc-800">
+            <span className="text-zinc-500">FS:</span>
             <span className="text-zinc-300 font-semibold">{engine.wdf.fs} Hz</span>
           </div>
 
@@ -449,6 +577,18 @@ export default function App() {
               <Award className="w-3.5 h-3.5 text-emerald-400" />
               <span>DAFx24 Benchmark</span>
             </button>
+
+            <button
+              onClick={() => setActiveTab('reflab')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all ${
+                activeTab === 'reflab'
+                  ? 'bg-amber-500 text-zinc-950 font-bold shadow'
+                  : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+              }`}
+            >
+              <GitCompare className="w-3.5 h-3.5 text-cyan-400" />
+              <span>Reference Lab (M2)</span>
+            </button>
           </div>
 
           {/* Active Tab Component */}
@@ -471,6 +611,7 @@ export default function App() {
                 onUpdateParams={(p) => {
                   setJfetParams((prev) => ({ ...prev, ...p }));
                   engine.wdf.setJFETParams(p);
+                  refreshProfileStatus();
                 }}
                 currentVgs={diagnostics.vgs}
                 currentRJfet={diagnostics.rJfet}
@@ -498,6 +639,10 @@ export default function App() {
             {activeTab === 'circuit' && <PaperCircuitView />}
 
             {activeTab === 'benchmark' && <BenchmarkView />}
+
+            {activeTab === 'reflab' && (
+              <ReferenceLabView onApplyPresetToLivePedal={handleApplyMusicalPreset} />
+            )}
           </div>
 
           {/* Paper Mathematical Citation Card */}

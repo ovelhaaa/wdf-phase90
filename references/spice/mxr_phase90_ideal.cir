@@ -1,0 +1,91 @@
+* ============================================================================
+* MXR Phase 90 — Idealized DAFx-24 Reference SPICE Netlist (Model A)
+* ============================================================================
+* Matches Giampiccolo et al., DAFx-24 Figs. 1, 2, 3 and Table 1:
+*   - Ideal voltage-controlled op-amps (high gain VCVS, rail-free)
+*   - Ideal 5.1 V DC bias reference (Vref)
+*   - Nominal passive component values (R1=10k, C1=10n, R2=470k,
+*     R3=R4=10k, R5=24k, C2=47n, C3=47n, R6=150k, R7=56k)
+*   - Symmetric Level-1 NJF model for 2N5952:
+*       VTO    = -2.021 V
+*       BETA   = IS0 / Vp^2 = 5.367e-3 / (-2.021)^2 = 1.3139995e-3 A/V^2
+*       LAMBDA = 4e-3 V^-1
+*   - External asymmetric triangle LFO (3.25 V +/- 0.15 V, 2 Hz, 65% duty)
+*
+* Note on Model B (Physical Circuit):
+*   For full hardware fidelity (physical 2N4125 PNP output stage, real op-amp
+*   slew/clipping, 1N751 Zener dynamic impedance, internal LFO oscillator),
+*   compare against polimi-ispl/mxrphase90/LTspice/MXRphase90.asc.
+*
+* Run locally with ngspice:
+*   ngspice -b references/spice/mxr_phase90_ideal.cir
+* ============================================================================
+
+.title MXR Phase 90 Idealized DAFx-24 Model A
+
+* --- Supply / Bias Rail ---
+Vref vref 0 DC 5.1
+
+* --- Input Signal: 1 kHz, 1.0 V peak sine (DAFx-24 Section 5) ---
+Vin vin 0 DC 0 AC 1 SIN(0 1.0 1000)
+
+* --- External Asymmetric Triangle LFO (2 Hz, 65% rising duty, 3.10 V..3.40 V) ---
+* T = 0.5 s, rise = 0.325 s, fall = 0.175 s
+Vlfo vlfo 0 PULSE(3.10 3.40 0 0.325 0.175 1n 0.5)
+
+* --- 2N5952 JFET Model (DAFx-24 Table 1) ---
+.model J2N5952_DAFX24 NJF(VTO=-2.021 BETA=1.3139995e-3 LAMBDA=4e-3)
+
+* --- Ideal Op-Amp Subcircuit (Nullor Approximation, Av = 1e6) ---
+.subckt IDEAL_OPAMP inp inm out
+Eamp out 0 inp inm 1e6
+Rout out 0 1e9
+.ends IDEAL_OPAMP
+
+* --- Stage 1: Input Buffer (DAFx-24 Fig. 1) ---
+R1 vin n_c1 10k
+C1 n_c1 n_in_p 10n
+R2 n_in_p vref 470k
+Xop_in n_in_p v1 v1 IDEAL_OPAMP
+RL_in v1 0 1G
+
+* --- Stage 2 Subcircuit: Single All-Pass Phase-Shifting Unit (DAFx-24 Fig. 2) ---
+.subckt PHASE_STAGE in out vlfo vref
+R3 in n_m 10k
+R4 n_m out 10k
+C2 in n_p 47n
+R5 n_p vref 24k
+J1 n_p vlfo vref J2N5952_DAFX24
+Xop n_p n_m out IDEAL_OPAMP
+RL out 0 1G
+.ends PHASE_STAGE
+
+* --- 4-Stage All-Pass Cascade ---
+Xps1 v1 v_s1 vlfo vref PHASE_STAGE
+Xps2 v_s1 v_s2 vlfo vref PHASE_STAGE
+Xps3 v_s2 v_s3 vlfo vref PHASE_STAGE
+Xps4 v_s3 v2 vlfo vref PHASE_STAGE
+
+* --- Stage 3: Output Mixer & Passive High-Pass (DAFx-24 Fig. 3) ---
+R6a v2 n_mix 150k
+R6b v1 n_mix 150k
+R6c n_mix n_sum 150k
+R7 n_sum 0 56k
+C3 n_sum vout_raw 47n
+R6d vout_raw 0 150k
+
+* --- Analyses ---
+.op
+.ac dec 200 20 20k
+.tran 10.4166667u 1.0 0.95 10.4166667u uic
+
+.control
+  set filetype=ascii
+  op
+  print v(v1) v(v2) v(vout_raw)
+  tran 10.4166667u 1.0 0.95 10.4166667u
+  wrdata references/cache/spice_ideal_tran_96k.txt v(vin) v(v1) v(v2) v(vout_raw) v(vlfo)
+  quit
+.endc
+
+.end

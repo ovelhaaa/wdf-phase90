@@ -1,0 +1,87 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-16T19:29:46.586Z",
+  "runtime": {
+    "nodeVersion": "v22.24.0",
+    "platform": "linux",
+    "arch": "x64"
+  },
+  "overallStatus": "pass_with_explicit_unavailable_refs",
+  "artifactsGenerated": [
+    "reports/m2-reference-manifest.json",
+    "reports/m2-jfet-equivalence.json",
+    "reports/m2-reference-validation.json",
+    "reports/m2-modulation-analysis.json",
+    "reports/m2-performance-report.json",
+    "reports/m2-validation-summary.json"
+  ],
+  "referenceManifestSummary": {
+    "available_in_repo": 2,
+    "available_local_cache": 10,
+    "not_fetched": 0,
+    "unavailable_tool": 0,
+    "unavailable_no_public_dataset": 1
+  },
+  "toolchains": {
+    "node": {
+      "available": true,
+      "path": "/usr/local/bin/node"
+    },
+    "bun": {
+      "available": true,
+      "path": "/usr/local/bin/bun"
+    },
+    "gpp": {
+      "available": true,
+      "path": "/usr/bin/g++"
+    },
+    "ngspice": {
+      "available": false,
+      "path": null
+    },
+    "faust": {
+      "available": false,
+      "path": null
+    }
+  },
+  "referenceValidationSummary": {
+    "totalChecks": 12,
+    "passed": 9,
+    "warned": 0,
+    "failed": 0,
+    "unavailable": 3,
+    "inconclusive": 0
+  },
+  "modulationAnalysisSummary": {
+    "totalChecks": 4,
+    "passed": 4,
+    "warned": 0,
+    "failed": 0,
+    "unavailable": 0,
+    "inconclusive": 0
+  },
+  "performanceHighlights": {
+    "jfetScalarSpeedupFactor": 1.07,
+    "wdf96kDiagOnRealtimeFactor": 35.64,
+    "wdf96kDiagOffRealtimeFactor": 47.01,
+    "diagOffSpeedupFactor": 1.32,
+    "m1VsM2ComparisonNote": "M1 report measured single-shot cold 96 kHz run with diagnostics ON (~787 kS/s, 8.2x RT). M2 eliminates per-sample JFET object creation, uses internal numeric dispatch IDs, and measures warmed-up multi-repetition medians with diagnostics ON and OFF separately."
+  },
+  "unavailableReferences": [
+    {
+      "id": "faust_cli_ve_mxrPhase90",
+      "reason": "faust compiler CLI is not installed in this container; native Faust WAV render cannot be generated here.",
+      "remediation": "Install Faust and run `faust2sndfile -double references/faust/mxr_phase90_ref.dsp`, then import the output WAV in Reference Lab or validation runner."
+    },
+    {
+      "id": "ngspice_model_a_local",
+      "reason": "ngspice binary is not installed in this container; local idealized SPICE netlist could not be executed here.",
+      "remediation": "Install ngspice and run `ngspice -b references/spice/mxr_phase90_ideal.cir`. (Note: authors LTspice WAVs ARE evaluated when cached.)"
+    },
+    {
+      "id": "physical_hardware_1974_phase90",
+      "reason": "No calibrated open-licensed physical 1974 MXR Phase 90 recording dataset is available in this repository.",
+      "remediation": "Record synchronized dry/wet DI with calibrated voltage scaling (Vrms/dBFS) and import via Reference Lab."
+    }
+  ]
+}

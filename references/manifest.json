@@ -1,0 +1,433 @@
+{
+  "schemaVersion": "2.0.0",
+  "project": "wdf-phase90",
+  "updatedAt": "2026-12-16T00:00:00.000Z",
+  "licensingPolicy": "External third-party audio and upstream code snapshots are fetched locally into gitignored references/cache/ and are never redistributed in Git. Local idealized SPICE netlist and Faust test harness are original M2 project files.",
+  "entries": [
+    {
+      "id": "polimi_example1_dry",
+      "title": "DAFx-24 Companion Example #1 — Dry Guitar Input (0.365 Hz LFO test)",
+      "category": 6,
+      "categoryLabel": "Qualitative Musical / Dry Test Audio",
+      "role": "dry_input",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example1.wav",
+      "license": "Academic supplementary material (no explicit redistribution license on WAV; fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example1.wav",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page (verify RMS/peak via inspect)"
+      },
+      "experiment": {
+        "lfoRateHz": 0.365,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Dry guitar recording; exact voltage scaling into LTspice/MATLAB not explicitly documented on HTML page.",
+        "effectConfiguration": "Dry reference input for Example #1"
+      },
+      "limitations": [
+        "Input voltage scaling factor between WAV full-scale and SPICE volts is not explicitly stated on the HTML page.",
+        "Initial LFO phase of the published wet renders must be estimated via deterministic phase alignment (Stage 5)."
+      ]
+    },
+    {
+      "id": "polimi_example1_ltspice",
+      "title": "DAFx-24 Companion Example #1 — LTspice Circuit Simulation (0.365 Hz)",
+      "category": 2,
+      "categoryLabel": "SPICE Circuit Simulation Reference",
+      "role": "ltspice_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example1_ltspice.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example1_ltspice.wav",
+      "pairedDryInputId": "polimi_example1_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page (verify RMS/peak via inspect)"
+      },
+      "experiment": {
+        "lfoRateHz": 0.365,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Full schematic LTspice simulation including physical 2N5952 JFETs and 2N4125 BJT output stage.",
+        "effectConfiguration": "MXR Phase 90 full LTspice schematic, f_LFO = 0.365 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "Includes full physical BJT output buffer and real op-amp/JFET device models from MXRphase90.asc.",
+        "May have different output gain/polarity and LFO initial phase relative to standalone TS WDF run."
+      ]
+    },
+    {
+      "id": "polimi_example1_ours",
+      "title": "DAFx-24 Companion Example #1 — Authors' WDF Output (0.365 Hz)",
+      "category": 3,
+      "categoryLabel": "DAFx-24 Authors WDF Reference (polimi-ispl)",
+      "role": "authors_wdf_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example1_ours.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example1_ours.wav",
+      "pairedDryInputId": "polimi_example1_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 0.365,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Authors' MATLAB WDF render (main.m uses mkupGain = +12 non-inverting; companion WAV may be normalized).",
+        "effectConfiguration": "DAFx-24 WDF model, f_LFO = 0.365 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "Published WAV uses nJFETresistanceApprox.m without Early factor in ohmic region and non-inverting mkupGain.",
+        "Exact WAV peak normalization and LFO starting phase must be checked during progressive alignment."
+      ]
+    },
+    {
+      "id": "polimi_example2_dry",
+      "title": "DAFx-24 Companion Example #2 — Dry Guitar Input (1.925 Hz LFO test)",
+      "category": 6,
+      "categoryLabel": "Qualitative Musical / Dry Test Audio",
+      "role": "dry_input",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example2.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example2.wav",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 1.925,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Dry guitar recording for Example #2 (medium modulation rate).",
+        "effectConfiguration": "Dry reference input for Example #2"
+      },
+      "limitations": [
+        "Input voltage scaling into LTspice/MATLAB not explicitly stated."
+      ]
+    },
+    {
+      "id": "polimi_example2_ltspice",
+      "title": "DAFx-24 Companion Example #2 — LTspice Circuit Simulation (1.925 Hz)",
+      "category": 2,
+      "categoryLabel": "SPICE Circuit Simulation Reference",
+      "role": "ltspice_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example2_ltspice.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example2_ltspice.wav",
+      "pairedDryInputId": "polimi_example2_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 1.925,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Full LTspice schematic simulation at medium LFO rate.",
+        "effectConfiguration": "MXR Phase 90 full LTspice schematic, f_LFO = 1.925 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "Different output scaling/polarity and physical BJT stage vs idealized WDF."
+      ]
+    },
+    {
+      "id": "polimi_example2_ours",
+      "title": "DAFx-24 Companion Example #2 — Authors' WDF Output (1.925 Hz)",
+      "category": 3,
+      "categoryLabel": "DAFx-24 Authors WDF Reference (polimi-ispl)",
+      "role": "authors_wdf_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example2_ours.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example2_ours.wav",
+      "pairedDryInputId": "polimi_example2_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 1.925,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Authors' MATLAB WDF render at f_LFO = 1.925 Hz.",
+        "effectConfiguration": "DAFx-24 WDF model, f_LFO = 1.925 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "LFO initial phase and gain normalization verified via progressive alignment."
+      ]
+    },
+    {
+      "id": "polimi_example3_dry",
+      "title": "DAFx-24 Companion Example #3 — Dry Guitar Input (7.675 Hz LFO test)",
+      "category": 6,
+      "categoryLabel": "Qualitative Musical / Dry Test Audio",
+      "role": "dry_input",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example3.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example3.wav",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 7.675,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Dry guitar recording for Example #3 (fast modulation rate).",
+        "effectConfiguration": "Dry reference input for Example #3"
+      },
+      "limitations": [
+        "Input voltage scaling into LTspice/MATLAB not explicitly stated."
+      ]
+    },
+    {
+      "id": "polimi_example3_ltspice",
+      "title": "DAFx-24 Companion Example #3 — LTspice Circuit Simulation (7.675 Hz)",
+      "category": 2,
+      "categoryLabel": "SPICE Circuit Simulation Reference",
+      "role": "ltspice_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example3_ltspice.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example3_ltspice.wav",
+      "pairedDryInputId": "polimi_example3_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 7.675,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Full LTspice schematic simulation at fast LFO rate.",
+        "effectConfiguration": "MXR Phase 90 full LTspice schematic, f_LFO = 7.675 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "Fast 7.675 Hz LFO makes phase synchronization highly sensitive to sub-millisecond LFO phase offset."
+      ]
+    },
+    {
+      "id": "polimi_example3_ours",
+      "title": "DAFx-24 Companion Example #3 — Authors' WDF Output (7.675 Hz)",
+      "category": 3,
+      "categoryLabel": "DAFx-24 Authors WDF Reference (polimi-ispl)",
+      "role": "authors_wdf_output",
+      "origin": "Politecnico di Milano ISPL — DAFx-24 Companion Page",
+      "url": "https://polimi-ispl.github.io/mxrphase90/audio/example3_ours.wav",
+      "license": "Academic supplementary material (fetch locally only, do not commit)",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/example3_ours.wav",
+      "pairedDryInputId": "polimi_example3_dry",
+      "sha256Expected": null,
+      "referenceVersion": "polimi-ispl.github.io/mxrphase90 (DAFx-24)",
+      "audio": {
+        "format": "WAV",
+        "sampleRate": 44100,
+        "channels": 1,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "As published on companion page"
+      },
+      "experiment": {
+        "lfoRateHz": 7.675,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Authors' MATLAB WDF render at f_LFO = 7.675 Hz.",
+        "effectConfiguration": "DAFx-24 WDF model, f_LFO = 7.675 Hz, fs = 44.1 kHz"
+      },
+      "limitations": [
+        "Fast LFO rate increases sensitivity to initial phase estimation."
+      ]
+    },
+    {
+      "id": "polimi_matlab_main",
+      "title": "polimi-ispl/mxrphase90 — main.m & nJFETresistanceApprox.m",
+      "category": 3,
+      "categoryLabel": "DAFx-24 Authors WDF Reference (polimi-ispl)",
+      "role": "source_code",
+      "origin": "GitHub polimi-ispl/mxrphase90",
+      "url": "https://raw.githubusercontent.com/polimi-ispl/mxrphase90/main/main.m",
+      "license": "MIT License (source code); prebuilt JUCE plugin is CC BY-NC 4.0",
+      "redistributableInGit": false,
+      "localPath": "references/cache/polimi/main.m",
+      "sha256Expected": null,
+      "referenceVersion": "main branch (2024)",
+      "audio": {
+        "format": "MATLAB .m",
+        "sampleRate": 96000,
+        "channels": 1,
+        "bitsPerSample": 64,
+        "durationSec": 1.0,
+        "normalization": "mkupGain = +12 (non-inverting)"
+      },
+      "experiment": {
+        "lfoRateHz": 2.0,
+        "lfoInitialPhaseKnown": true,
+        "lfoInitialPhase": 0.0,
+        "inputAmplitudeNote": "1.0 V peak 1 kHz sine at 96 kHz, 1.0 s",
+        "effectConfiguration": "Exact DAFx-24 Section 5 script (Rs = 1e-6, mkupGain = +12)"
+      },
+      "limitations": [
+        "MATLAB/Octave runtime is not installed in this container; script is inspected directly for equation-level verification."
+      ]
+    },
+    {
+      "id": "spice_ideal_netlist_m2",
+      "title": "Idealized DAFx-24 MXR Phase 90 SPICE Netlist (Model A — Ideal Op-Amps + 2N5952)",
+      "category": 2,
+      "categoryLabel": "SPICE Circuit Simulation Reference",
+      "role": "spice_netlist",
+      "origin": "Local wdf-phase90 M2.7 netlist (derived directly from DAFx-24 Figs. 1-3 & Table 1)",
+      "url": null,
+      "license": "Apache-2.0 (project file)",
+      "redistributableInGit": true,
+      "localPath": "references/spice/mxr_phase90_ideal.cir",
+      "sha256Expected": null,
+      "referenceVersion": "M2.7 Model A",
+      "audio": {
+        "format": "SPICE .cir",
+        "sampleRate": 96000,
+        "channels": 1,
+        "bitsPerSample": 64,
+        "durationSec": 1.0,
+        "normalization": "Raw circuit voltages (V1, V2, Vout_raw)"
+      },
+      "experiment": {
+        "lfoRateHz": 2.0,
+        "lfoInitialPhaseKnown": true,
+        "lfoInitialPhase": 0.0,
+        "inputAmplitudeNote": "1.0 V peak 1 kHz sine + DC operating point + AC sweep",
+        "effectConfiguration": "Model A: Ideal VCVS op-amps, 5.1 V rail, 2N5952 Level-1 JFET (VTO=-2.021, BETA=1.314e-3, LAMBDA=4e-3)"
+      },
+      "limitations": [
+        "ngspice binary is not installed in this container; netlist is ready for local ngspice execution and output import."
+      ]
+    },
+    {
+      "id": "faust_vaeffects_mxrphase90",
+      "title": "GRAME faustlibraries vaeffects.lib — ve.mxrPhase90",
+      "category": 4,
+      "categoryLabel": "Independent Implementation Reference (Faust vaeffects.lib)",
+      "role": "faust_dsp",
+      "origin": "GitHub grame-cncm/faustlibraries (vaeffects.lib, author David Braun)",
+      "url": "https://raw.githubusercontent.com/grame-cncm/faustlibraries/master/vaeffects.lib",
+      "license": "MIT License (declared on mxrPhase90 in vaeffects.lib)",
+      "redistributableInGit": true,
+      "localPath": "references/faust/mxr_phase90_ref.dsp",
+      "sha256Expected": null,
+      "referenceVersion": "faustlibraries master (ve.mxrPhase90)",
+      "audio": {
+        "format": "Faust .dsp",
+        "sampleRate": 48000,
+        "channels": 1,
+        "bitsPerSample": 64,
+        "durationSec": null,
+        "normalization": "Inverting PNP stage gain -1.788 * (dry + wet)/2"
+      },
+      "experiment": {
+        "lfoRateHz": 2.0,
+        "lfoInitialPhaseKnown": true,
+        "lfoInitialPhase": 0.0,
+        "inputAmplitudeNote": "1.0 sample = 1.0 V; uses TPT trapezoidal capacitor integrator with tan() pre-warping",
+        "effectConfiguration": "ve.mxrPhase90(rate): 4 TPT all-pass stages, 2N5952 JFET conductance, 22.6 Hz output HPF, -1.788 gain"
+      },
+      "limitations": [
+        "faust CLI compiler is not installed in this container; harness references/faust/mxr_phase90_ref.dsp is ready for native faust2sndfile execution."
+      ]
+    },
+    {
+      "id": "physical_hardware_1974_phase90",
+      "title": "Physical 1974 Script-Logo MXR Phase 90 Hardware Capture",
+      "category": 5,
+      "categoryLabel": "Physical Hardware Measurement Reference",
+      "role": "hardware_placeholder",
+      "origin": "No calibrated public open-licensed DI/wet hardware dataset currently imported",
+      "url": null,
+      "license": "N/A (not imported)",
+      "redistributableInGit": false,
+      "localPath": null,
+      "sha256Expected": null,
+      "referenceVersion": "pending",
+      "audio": {
+        "format": null,
+        "sampleRate": null,
+        "channels": null,
+        "bitsPerSample": null,
+        "durationSec": null,
+        "normalization": "N/A"
+      },
+      "experiment": {
+        "lfoRateHz": null,
+        "lfoInitialPhaseKnown": false,
+        "lfoInitialPhase": null,
+        "inputAmplitudeNote": "Requires calibrated audio interface voltage mapping (dBu/Vrms) and synchronized dry/wet DI.",
+        "effectConfiguration": "Physical analog pedal (not yet measured)"
+      },
+      "limitations": [
+        "Physical hardware equivalence CANNOT be claimed until calibrated recordings of a real MXR Phase 90 are imported."
+      ]
+    }
+  ]
+}

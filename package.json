@@ -9,8 +9,13 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:dsp": "tsx --test tests/dsp/biasing.test.ts tests/dsp/jfet.test.ts tests/dsp/numerical_stability.test.ts tests/dsp/musical_validation.test.ts",
-    "benchmark:dsp": "tsx scripts/run-benchmark.ts"
+    "test:dsp": "tsx --test tests/dsp/biasing.test.ts tests/dsp/jfet.test.ts tests/dsp/numerical_stability.test.ts tests/dsp/musical_validation.test.ts tests/dsp/m2_core_regression.test.ts tests/validation/m2_validation_engine.test.ts",
+    "benchmark:dsp": "tsx scripts/run-benchmark.ts",
+    "references:fetch": "tsx scripts/fetch-references.ts",
+    "references:inspect": "tsx scripts/inspect-references.ts",
+    "validate:references": "tsx scripts/run-reference-validation.ts",
+    "validate:modulation": "tsx scripts/run-modulation-analysis.ts",
+    "validate:all": "tsx scripts/run-validate-all.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

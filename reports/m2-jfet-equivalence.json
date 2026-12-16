@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-16T19:28:22.935Z",
+  "gridPointsEvaluated": 10201,
+  "paperReference": {
+    "exactBitMatches": 10201,
+    "maxAbsDiffSiemens": 0,
+    "bitIdentical": true
+  },
+  "smoothMusical": {
+    "exactBitMatches": 10201,
+    "maxAbsDiffSiemens": 0,
+    "bitIdentical": true
+  },
+  "fullCircuitSampleVsBlockF64": [
+    {
+      "sampleRate": 48000,
+      "samples": 4096,
+      "exactBitMatches": 4096,
+      "maxAbsDiff": 0
+    },
+    {
+      "sampleRate": 96000,
+      "samples": 4096,
+      "exactBitMatches": 4096,
+      "maxAbsDiff": 0
+    }
+  ],
+  "note": "Confirms computeJfetConductance* and evaluateJfet* share the exact single-source scalar formula without rounding drift."
+}

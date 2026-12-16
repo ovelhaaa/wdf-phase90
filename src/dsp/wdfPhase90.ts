@@ -1,21 +1,23 @@
 /**
- * Wave Digital Filter (WDF) Core for the MXR Phase 90 (Milestone M1 Reference Core)
+ * Wave Digital Filter (WDF) Core for the MXR Phase 90 (Milestone M2 Reference Core)
  *
  * Primary Scientific Reference:
  *   R. Giampiccolo, S. Del Moro, C. Eutizi, M. Massimi, O. Massi, and A. Bernardini,
  *   "Wave Digital Model of the MXR Phase 90 Based on a Time-Varying Resistor Approximation
  *    of JFET Elements", Proc. DAFx-24, Guildford, UK, 2024.
+ *   Companion code (MIT): https://github.com/polimi-ispl/mxrphase90
  *
  * Complementary Musical/Literature References (explicitly isolated to 'vintage_musical' profile):
  *   - Eichas, Fink, Holters & Zölzer (DAFx14): JFET quad matching tolerance spread, RC-curved LFO.
  *   - Kiiski, Esqueda & Välimäki (DAFx16): Block-Logo feedback path (musical approximation here).
  *   - Huovilainen (DAFx05): Soft output saturation (musical approximation here).
  *
- * Architecture & Portability (M1.9 GeaStack Preparation):
+ * Architecture & Portability (M1.9 / M2.1 / M2.13 GeaStack Preparation):
  *   - Zero DOM, React, or Web Audio dependencies.
  *   - Full IEEE-754 float64 precision (Float64Array) with fixed-size preallocated buffers.
- *   - Zero per-sample heap allocations in processSample() / processBlock().
- *   - Explicit core API: prepare, reset, setParameters, processSample, processBlock, getDiagnostics.
+ *   - Pure scalar JFET conductance functions in hot loop (no temporary objects/strings in code).
+ *   - Internal integer IDs for hot-loop branching while preserving string-union public API.
+ *   - Monomorphic processBlockF64 / processBlockF32 with strict parameter validation.
  */
 
 import {
@@ -42,9 +44,13 @@ export const JFET_PAPER_GMIN = 1e-8;
 export const JFET_SMOOTH_GMIN = 1e-7;
 
 export type ModelingProfile = 'paper_reference' | 'vintage_musical';
+export type EffectiveProfileStatus =
+  | 'paper_reference'
+  | 'paper_reference_modified'
+  | 'vintage_musical';
 export type JfetModelType = 'paper_reference' | 'smooth_musical';
 export type LfoShapeType = 'pure_triangle' | 'curved_analog';
-export type OutputGainMode = 'stage3_analytical' | 'unity_total' | 'raw';
+export type OutputGainMode = 'stage3_analytical' | 'unity_total' | 'raw' | 'authors_mkup12';
 
 export type JfetRegion =
   | 'cutoff'
@@ -54,35 +60,57 @@ export type JfetRegion =
   | 'reverse_saturation'
   | 'smooth_softplus';
 
+// Internal numeric IDs for monomorphic hot-loop dispatch (GeaStack M2.13)
+const JFET_MODEL_PAPER_ID = 0;
+const JFET_MODEL_SMOOTH_ID = 1;
+const LFO_SHAPE_TRIANGLE_ID = 0;
+const LFO_SHAPE_CURVED_ID = 1;
+
 export interface WDFPhase90Parameters {
   profile: ModelingProfile;
   jfetModel: JfetModelType;
   speedHz: number;
-  lfoOffset: number;              // Default 3.25 V (DAFx24 Section 5)
-  lfoAmplitude: number;           // Default 0.15 V (DAFx24 Section 5)
-  lfoDutyCycle: number;           // Default 0.65 (65%, DAFx24 Section 5)
-  lfoShape: LfoShapeType;         // 'pure_triangle' (DAFx24) vs 'curved_analog' (DAFx14)
-  lfoFrozen: boolean;             // Deterministic offline freeze for FR / THD analysis
-  lfoFrozenPhase: number;         // [0, 1) phase used when lfoFrozen is true
-  feedbackEnabled: boolean;       // false in paper_reference; optional musical approx (0.22) in vintage_musical
-  feedbackAmount: number;         // Musical approximation scalar (default 0.22 when enabled)
-  activeStages: number;           // 4 in paper_reference; 1..4 selectable in vintage_musical
+  lfoOffset: number;                  // Default 3.25 V (DAFx24 Section 5)
+  lfoAmplitude: number;               // Default 0.15 V (DAFx24 Section 5)
+  lfoDutyCycle: number;               // Default 0.65 (65%, DAFx24 Section 5)
+  lfoShape: LfoShapeType;             // 'pure_triangle' (DAFx24) vs 'curved_analog' (DAFx14)
+  lfoFrozen: boolean;                 // Deterministic offline freeze for FR / THD analysis
+  lfoFrozenPhase: number;             // [0, 1) phase used when lfoFrozen is true
+  feedbackEnabled: boolean;           // false in paper_reference; optional musical approx in vintage_musical
+  feedbackAmount: number;             // Musical approximation scalar (default 0.22 when enabled)
+  activeStages: number;               // 4 in paper_reference; 1..4 selectable
   jfetParams: JFETParams;
-  jfetMatchingSpread: number;     // 0.0 in paper_reference; e.g. 0.03 in vintage_musical
-  analogWarmth: boolean;          // false in paper_reference; optional soft limiter in vintage_musical
-  outputGainMode: OutputGainMode; // 'stage3_analytical' (365/56), 'unity_total', or 'raw' (1.0)
-  extraDcBlockerEnabled: boolean; // false by default (Stage 3 C3 blocks DC natively)
+  jfetMatchingSpread: number;         // 0.0 in paper_reference; e.g. 0.03 in vintage_musical
+  analogWarmth: boolean;              // false in paper_reference; optional soft limiter in vintage_musical
+  outputGainMode: OutputGainMode;     // 'stage3_analytical' (365/56), 'unity_total', 'raw' (1.0), 'authors_mkup12'
+  extraDcBlockerEnabled: boolean;     // false by default (Stage 3 C3 blocks DC natively)
   initializeAtDcEquilibrium: boolean; // true = exact steady-state DC cap init; false = 0 V cold start
-  diagnosticsEnabled: boolean;    // Toggleable to avoid diagnostic writes in tight real-time loops
+  diagnosticsEnabled: boolean;        // Toggleable to avoid diagnostic writes in tight real-time loops
 }
 
 export interface WDFPhase90Config extends Partial<WDFPhase90Parameters> {
   sampleRate?: number;
 }
 
+export interface ProfileStatusReport {
+  baseProfile: ModelingProfile;
+  effectiveProfile: EffectiveProfileStatus;
+  isCanonicalPaperReference: boolean;
+  divergentParameters: string[];
+}
+
+export interface WDFConfigurationSnapshot extends WDFPhase90Parameters {
+  sampleRate: number;
+  effectiveProfile: EffectiveProfileStatus;
+  isCanonicalPaperReference: boolean;
+  divergentParameters: string[];
+  makeUpGainScalar: number;
+  outputSignConvention: 'inverting_common_emitter' | 'non_inverting_matlab_mkup12';
+}
+
 export interface WDFSampleDiagnostics {
   vin: number;
-  vout: number;                   // Compensated AC output voltage
+  vout: number;                   // Output voltage under active outputGainMode
   voutRawStage3: number;          // Uncompensated Stage 3 voltage across R6 output load (-a5_out/2)
   /** Absolute physical node voltage V1 (rests at +5.100 V DC). Alias for v1Absolute. */
   v1: number;
@@ -161,119 +189,74 @@ export const VINTAGE_MUSICAL_PRESET: Readonly<WDFPhase90Parameters> = {
   diagnosticsEnabled: true,
 };
 
+// ---------------------------------------------------------------------------
+// Pure Scalar Hot-Loop JFET Conductance Functions (M2.1.4.1 / M2.13)
+// Single source of truth for equations — zero temporary objects or strings.
+// ---------------------------------------------------------------------------
+
 /**
- * DAFx24 / SPICE Symmetric Shichman-Hodges n-channel JFET model.
- *
- * Returns instantaneous secant channel conductance g_JFET = i_d / v_ds (S),
- * drain current i_d (A), and operating region for arbitrary (v_gs, v_ds).
+ * Pure scalar DAFx-24 / SPICE Symmetric Shichman-Hodges n-channel JFET secant conductance (S).
  *
  * Regions:
- * - Forward mode (v_ds >= 0):
- *     Cutoff:      v_gs - Vp <= 0            => i_d = 0, g = GMIN
- *     Ohmic:       0 <= v_ds < v_gs - Vp     => i_d = beta*[2*(v_gs-Vp)*v_ds - v_ds^2]*(1+lambda*v_ds)
- *                                               g   = beta*[2*(v_gs-Vp) - v_ds]*(1+lambda*v_ds)
- *     Saturation:  v_ds >= v_gs - Vp > 0     => i_d = beta*(v_gs-Vp)^2*(1+lambda*v_ds)
- *                                               g   = beta*(v_gs-Vp)^2*(1+lambda*v_ds) / v_ds
- * - Reverse mode (v_ds < 0, drain/source symmetric with v_gd = v_gs - v_ds, v_sd = -v_ds > 0):
- *     Cutoff:      v_gd - Vp <= 0            => i_d = 0, g = GMIN
- *     Rev Ohmic:   v_gs - Vp > 0             => i_d = beta*[2*(v_gs-Vp)*v_ds - v_ds^2]*(1-lambda*v_ds)
- *                                               g   = beta*[2*(v_gs-Vp) - v_ds]*(1-lambda*v_ds)
- *     Rev Sat:     v_gs - Vp <= 0 < v_gd-Vp  => i_d = -beta*(v_gd-Vp)^2*(1-lambda*v_ds)
- *                                               g   = beta*(v_gd-Vp)^2*(1-lambda*v_ds) / (-v_ds)
- *
- * Note: g(v_gs, v_ds) is globally continuous (C^0 everywhere, C^1 across ohmic/sat & cutoff
- * boundaries before GMIN clamping), finite at v_ds = 0 (exact analytical limit 2*beta*(v_gs-Vp)),
- * and strictly positive (>= JFET_PAPER_GMIN).
+ * - Forward mode (vds >= 0):
+ *     Cutoff:      vgs - Vp <= 0            => g = JFET_PAPER_GMIN
+ *     Ohmic:       0 <= vds < vgs - Vp      => g = beta * (2*(vgs-Vp) - vds) * (1 + lambda*vds)
+ *     Saturation:  vds >= vgs - Vp > 0      => g = beta * (vgs-Vp)^2 * (1 + lambda*vds) / vds
+ * - Reverse mode (vds < 0, vgd = vgs - vds, vsd = -vds > 0):
+ *     Cutoff:      vgd - Vp <= 0            => g = JFET_PAPER_GMIN
+ *     Rev Ohmic:   vgs - Vp > 0             => g = beta * (2*(vgs-Vp) + vsd) * (1 + lambda*vsd)
+ *     Rev Sat:     vgs - Vp <= 0 < vgd - Vp => g = beta * (vgd-Vp)^2 * (1 + lambda*vsd) / vsd
  */
-export function evaluateJfetPaperReference(
+export function computeJfetConductancePaperReference(
   vgs: number,
   vds: number,
   Vp: number,
   IS0: number,
   lambda: number
-): { conductance: number; resistance: number; id: number; region: JfetRegion } {
+): number {
   const beta = IS0 / (Vp * Vp);
-  const vov = vgs - Vp; // overdrive voltage v1 - Vp
+  const vov = vgs - Vp;
 
-  if (vds >= 0) {
-    if (vov <= 0) {
-      return {
-        conductance: JFET_PAPER_GMIN,
-        resistance: 1.0 / JFET_PAPER_GMIN,
-        id: JFET_PAPER_GMIN * vds,
-        region: 'cutoff',
-      };
+  if (vds >= 0.0) {
+    if (vov <= 0.0) {
+      return JFET_PAPER_GMIN;
     }
     const early = 1.0 + lambda * vds;
     if (vds < vov) {
-      // Forward ohmic (vds cancels analytically; exact at vds === 0)
       const gRaw = beta * (2.0 * vov - vds) * early;
-      const g = gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
-      return {
-        conductance: g,
-        resistance: 1.0 / g,
-        id: g * vds,
-        region: 'forward_ohmic',
-      };
+      return gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
     }
-    // Forward saturation: vds >= vov > 0 => vds > 0 strictly
-    const idSat = beta * vov * vov * early;
-    const gRaw = idSat / vds;
-    const g = gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
-    return {
-      conductance: g,
-      resistance: 1.0 / g,
-      id: g * vds,
-      region: 'forward_saturation',
-    };
+    const gRaw = (beta * vov * vov * early) / vds;
+    return gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
   }
 
   // Reverse mode: vds < 0
-  const vgdMinusVp = vov - vds; // (vgs - vds) - Vp = vov + |vds|
-  if (vgdMinusVp <= 0) {
-    return {
-      conductance: JFET_PAPER_GMIN,
-      resistance: 1.0 / JFET_PAPER_GMIN,
-      id: JFET_PAPER_GMIN * vds,
-      region: 'cutoff',
-    };
+  const vgdMinusVp = vov - vds;
+  if (vgdMinusVp <= 0.0) {
+    return JFET_PAPER_GMIN;
   }
-  const vsd = -vds; // > 0
+  const vsd = -vds;
   const earlyRev = 1.0 + lambda * vsd;
-  if (vov > 0) {
-    // Reverse ohmic: vsd < vgdMinusVp <=> vov > 0
+  if (vov > 0.0) {
     const gRaw = beta * (2.0 * vov + vsd) * earlyRev;
-    const g = gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
-    return {
-      conductance: g,
-      resistance: 1.0 / g,
-      id: g * vds,
-      region: 'reverse_ohmic',
-    };
+    return gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
   }
-  // Reverse saturation: vov <= 0 < vgdMinusVp, vsd > 0 strictly
   const gRaw = (beta * vgdMinusVp * vgdMinusVp * earlyRev) / vsd;
-  const g = gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
-  return {
-    conductance: g,
-    resistance: 1.0 / g,
-    id: g * vds,
-    region: 'reverse_saturation',
-  };
+  return gRaw > JFET_PAPER_GMIN ? gRaw : JFET_PAPER_GMIN;
 }
 
 /**
- * Experimental Musical JFET Approximation ('smooth_musical').
- * NOT from DAFx24: uses C-infinity softplus sub-threshold smoothing (Vt = 28 mV)
- * with symmetric |v_ds| Early modulation to suppress even-order JFET clipping artifacts.
+ * Pure scalar experimental musical JFET conductance ('smooth_musical', S).
+ * NOT from DAFx-24: uses C-infinity softplus sub-threshold smoothing (Vt = 28 mV)
+ * with symmetric |vds| Early modulation.
  */
-export function evaluateJfetSmoothMusical(
+export function computeJfetConductanceSmoothMusical(
   vgs: number,
   vds: number,
   Vp: number,
   IS0: number,
   lambda: number
-): { conductance: number; resistance: number; id: number; region: JfetRegion } {
+): number {
   const diff = vgs - Vp;
   const Vt = 0.028;
   let Veff: number;
@@ -287,13 +270,94 @@ export function evaluateJfetSmoothMusical(
 
   const g0 = (2.0 * IS0) / (Vp * Vp);
   const gRaw = g0 * Veff * (1.0 + lambda * Math.abs(vds));
-  const g = gRaw > JFET_SMOOTH_GMIN ? gRaw : JFET_SMOOTH_GMIN;
+  return gRaw > JFET_SMOOTH_GMIN ? gRaw : JFET_SMOOTH_GMIN;
+}
+
+/**
+ * Diagnostic/UI JFET evaluator for 'paper_reference'.
+ * Reuses computeJfetConductancePaperReference() directly (single equation source).
+ */
+export function evaluateJfetPaperReference(
+  vgs: number,
+  vds: number,
+  Vp: number,
+  IS0: number,
+  lambda: number
+): { conductance: number; resistance: number; id: number; region: JfetRegion } {
+  const g = computeJfetConductancePaperReference(vgs, vds, Vp, IS0, lambda);
+  const vov = vgs - Vp;
+  let region: JfetRegion;
+  if (vds >= 0.0) {
+    if (vov <= 0.0) {
+      region = 'cutoff';
+    } else if (vds < vov) {
+      region = 'forward_ohmic';
+    } else {
+      region = 'forward_saturation';
+    }
+  } else {
+    const vgdMinusVp = vov - vds;
+    if (vgdMinusVp <= 0.0) {
+      region = 'cutoff';
+    } else if (vov > 0.0) {
+      region = 'reverse_ohmic';
+    } else {
+      region = 'reverse_saturation';
+    }
+  }
+  return {
+    conductance: g,
+    resistance: 1.0 / g,
+    id: g * vds,
+    region,
+  };
+}
+
+/**
+ * Diagnostic/UI JFET evaluator for 'smooth_musical'.
+ * Reuses computeJfetConductanceSmoothMusical() directly (single equation source).
+ */
+export function evaluateJfetSmoothMusical(
+  vgs: number,
+  vds: number,
+  Vp: number,
+  IS0: number,
+  lambda: number
+): { conductance: number; resistance: number; id: number; region: JfetRegion } {
+  const g = computeJfetConductanceSmoothMusical(vgs, vds, Vp, IS0, lambda);
   return {
     conductance: g,
     resistance: 1.0 / g,
     id: g * vds,
     region: 'smooth_softplus',
   };
+}
+
+// ---------------------------------------------------------------------------
+// Explicit Parameter Validation Helpers (M2.14)
+// ---------------------------------------------------------------------------
+
+function assertFiniteNumber(value: number, name: string): void {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new RangeError(`Invalid ${name}: expected finite number, received ${value}`);
+  }
+}
+
+function validateJfetParams(params: JFETParams): void {
+  assertFiniteNumber(params.Vp, 'jfetParams.Vp');
+  if (params.Vp >= -1e-6) {
+    throw new RangeError(
+      `Invalid jfetParams.Vp (${params.Vp}): n-channel JFET pinch-off voltage must be strictly negative (< -1e-6 V)`
+    );
+  }
+  assertFiniteNumber(params.IS0, 'jfetParams.IS0');
+  if (params.IS0 <= 0) {
+    throw new RangeError(`Invalid jfetParams.IS0 (${params.IS0}): saturation current must be > 0 A`);
+  }
+  assertFiniteNumber(params.lambda, 'jfetParams.lambda');
+  if (params.lambda < 0) {
+    throw new RangeError(`Invalid jfetParams.lambda (${params.lambda}): Early parameter must be >= 0`);
+  }
 }
 
 export class MXRPhase90WDF {
@@ -324,12 +388,11 @@ export class MXRPhase90WDF {
   readonly stage3AnalyticalCompGain = 365.0 / 56.0;
   /** Exact analytical total compensation including Stage 1 (R2 / (R1 + R2) = 470/480). */
   readonly totalAnalyticalCompGain = (365.0 / 56.0) * (480.0 / 470.0);
+  /** Authors' polimi-ispl/mxrphase90 main.m empirical makeup scalar (non-inverting +12 * a_out[5]/2). */
+  readonly authorsMatlabMkupGain = 12.0;
 
-  // Backwards-compatible readonly alias reflecting analytical compensation
   get makeUpGain(): number {
-    if (this.outputGainMode === 'raw') return 1.0;
-    if (this.outputGainMode === 'unity_total') return this.totalAnalyticalCompGain;
-    return this.stage3AnalyticalCompGain;
+    return this.cachedMakeUpGain;
   }
 
   // -------------------------------------------------------------------------
@@ -355,6 +418,12 @@ export class MXRPhase90WDF {
   extraDcBlockerEnabled: boolean = false;
   initializeAtDcEquilibrium: boolean = true;
   diagnosticsEnabled: boolean = true;
+
+  // Internal numeric hot-loop dispatch flags (zero string comparisons in processSample)
+  private jfetModelId: number = JFET_MODEL_PAPER_ID;
+  private lfoShapeId: number = LFO_SHAPE_TRIANGLE_ID;
+  private cachedMakeUpGain: number = 365.0 / 56.0;
+  private outputSignMultiplier: number = -1.0; // -1 for inverting common-emitter, +1 for authors_mkup12
 
   // Stage-specific JFET parameters (DAFx14 tolerance spread, zeroed in paper_reference)
   private readonly stageVp = new Float64Array(4);
@@ -412,27 +481,11 @@ export class MXRPhase90WDF {
     const preset =
       initialProfile === 'paper_reference' ? PAPER_REFERENCE_PRESET : VINTAGE_MUSICAL_PRESET;
 
-    this.fs = config.sampleRate ?? 44100;
-    this.profile = initialProfile;
-    this.jfetModel = config.jfetModel ?? preset.jfetModel;
-    this.speedHz = config.speedHz ?? preset.speedHz;
-    this.lfoOffset = config.lfoOffset ?? preset.lfoOffset;
-    this.lfoAmplitude = config.lfoAmplitude ?? preset.lfoAmplitude;
-    this.lfoDutyCycle = config.lfoDutyCycle ?? preset.lfoDutyCycle;
-    this.lfoShape = config.lfoShape ?? preset.lfoShape;
-    this.lfoFrozen = config.lfoFrozen ?? preset.lfoFrozen;
-    this.lfoFrozenPhase = config.lfoFrozenPhase ?? preset.lfoFrozenPhase;
-    this.feedbackEnabled = config.feedbackEnabled ?? preset.feedbackEnabled;
-    this.feedbackAmount = config.feedbackAmount ?? preset.feedbackAmount;
-    this.activeStages = config.activeStages ?? preset.activeStages;
-    this.jfet = config.jfetParams ? { ...config.jfetParams } : { ...preset.jfetParams };
-    this.jfetMatchingSpread = config.jfetMatchingSpread ?? preset.jfetMatchingSpread;
-    this.analogWarmth = config.analogWarmth ?? preset.analogWarmth;
-    this.outputGainMode = config.outputGainMode ?? preset.outputGainMode;
-    this.extraDcBlockerEnabled = config.extraDcBlockerEnabled ?? preset.extraDcBlockerEnabled;
-    this.initializeAtDcEquilibrium =
-      config.initializeAtDcEquilibrium ?? preset.initializeAtDcEquilibrium;
-    this.diagnosticsEnabled = config.diagnosticsEnabled ?? preset.diagnosticsEnabled;
+    const initialSampleRate = config.sampleRate ?? 44100;
+    assertFiniteNumber(initialSampleRate, 'sampleRate');
+    if (initialSampleRate <= 0) {
+      throw new RangeError(`Invalid sampleRate: ${initialSampleRate}`);
+    }
 
     this.lastDiagnostics = {
       vin: 0,
@@ -445,12 +498,12 @@ export class MXRPhase90WDF {
       v2Absolute: this.Vref,
       v2Relative: 0,
       stageOutputsAbsolute: [this.Vref, this.Vref, this.Vref, this.Vref],
-      vLfo: this.lfoOffset,
-      vgs: this.lfoOffset - this.Vref,
+      vLfo: preset.lfoOffset,
+      vgs: preset.lfoOffset - this.Vref,
       rJfet: [2225, 2225, 2225, 2225],
       vds: [0, 0, 0, 0],
       breakFreqs: [1663, 1663, 1663, 1663],
-      stageVp: [this.jfet.Vp, this.jfet.Vp, this.jfet.Vp, this.jfet.Vp],
+      stageVp: [preset.jfetParams.Vp, preset.jfetParams.Vp, preset.jfetParams.Vp, preset.jfetParams.Vp],
       capacitorWaves: {
         c1WaveB: -this.Vref,
         c2WavesB: [0, 0, 0, 0],
@@ -458,17 +511,41 @@ export class MXRPhase90WDF {
       },
     };
 
-    this.updateStageJfetParams();
-    this.prepare(this.fs);
+    // Apply validated defaults + overrides through setParameters()
+    this.setParameters({
+      profile: initialProfile,
+      jfetModel: config.jfetModel ?? preset.jfetModel,
+      speedHz: config.speedHz ?? preset.speedHz,
+      lfoOffset: config.lfoOffset ?? preset.lfoOffset,
+      lfoAmplitude: config.lfoAmplitude ?? preset.lfoAmplitude,
+      lfoDutyCycle: config.lfoDutyCycle ?? preset.lfoDutyCycle,
+      lfoShape: config.lfoShape ?? preset.lfoShape,
+      lfoFrozen: config.lfoFrozen ?? preset.lfoFrozen,
+      lfoFrozenPhase: config.lfoFrozenPhase ?? preset.lfoFrozenPhase,
+      feedbackEnabled: config.feedbackEnabled ?? preset.feedbackEnabled,
+      feedbackAmount: config.feedbackAmount ?? preset.feedbackAmount,
+      activeStages: config.activeStages ?? preset.activeStages,
+      jfetParams: config.jfetParams ? { ...config.jfetParams } : { ...preset.jfetParams },
+      jfetMatchingSpread: config.jfetMatchingSpread ?? preset.jfetMatchingSpread,
+      analogWarmth: config.analogWarmth ?? preset.analogWarmth,
+      outputGainMode: config.outputGainMode ?? preset.outputGainMode,
+      extraDcBlockerEnabled: config.extraDcBlockerEnabled ?? preset.extraDcBlockerEnabled,
+      initializeAtDcEquilibrium:
+        config.initializeAtDcEquilibrium ?? preset.initializeAtDcEquilibrium,
+      diagnosticsEnabled: config.diagnosticsEnabled ?? preset.diagnosticsEnabled,
+    });
+
+    this.prepare(initialSampleRate);
   }
 
   // -------------------------------------------------------------------------
-  // Core GeaStack-Ready Lifecycle API (M1.9)
+  // Core GeaStack-Ready Lifecycle API (M1.9 / M2.1 / M2.13)
   // -------------------------------------------------------------------------
 
   public prepare(sampleRate: number): void {
-    if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
-      throw new Error(`Invalid sampleRate: ${sampleRate}`);
+    assertFiniteNumber(sampleRate, 'sampleRate');
+    if (sampleRate <= 0) {
+      throw new RangeError(`Invalid sampleRate: ${sampleRate}`);
     }
     this.fs = sampleRate;
     this.setupWDF();
@@ -530,28 +607,178 @@ export class MXRPhase90WDF {
     });
   }
 
+  /**
+   * M2.1.4.4 Profile Canonicality Inspection:
+   * Distinguishes canonical 'paper_reference', 'paper_reference_modified' (when any
+   * physical circuit/model parameter diverges from PAPER_REFERENCE_PRESET), and 'vintage_musical'.
+   */
+  public getProfileStatus(): ProfileStatusReport {
+    if (this.profile === 'vintage_musical') {
+      return {
+        baseProfile: 'vintage_musical',
+        effectiveProfile: 'vintage_musical',
+        isCanonicalPaperReference: false,
+        divergentParameters: [],
+      };
+    }
+
+    const divergent: string[] = [];
+    if (this.jfetModel !== PAPER_REFERENCE_PRESET.jfetModel) {
+      divergent.push(`jfetModel=${this.jfetModel} (canonical: ${PAPER_REFERENCE_PRESET.jfetModel})`);
+    }
+    if (this.lfoShape !== PAPER_REFERENCE_PRESET.lfoShape) {
+      divergent.push(`lfoShape=${this.lfoShape} (canonical: ${PAPER_REFERENCE_PRESET.lfoShape})`);
+    }
+    if (this.lfoOffset !== PAPER_REFERENCE_PRESET.lfoOffset) {
+      divergent.push(`lfoOffset=${this.lfoOffset} (canonical: ${PAPER_REFERENCE_PRESET.lfoOffset})`);
+    }
+    if (this.lfoAmplitude !== PAPER_REFERENCE_PRESET.lfoAmplitude) {
+      divergent.push(
+        `lfoAmplitude=${this.lfoAmplitude} (canonical: ${PAPER_REFERENCE_PRESET.lfoAmplitude})`
+      );
+    }
+    if (this.lfoDutyCycle !== PAPER_REFERENCE_PRESET.lfoDutyCycle) {
+      divergent.push(
+        `lfoDutyCycle=${this.lfoDutyCycle} (canonical: ${PAPER_REFERENCE_PRESET.lfoDutyCycle})`
+      );
+    }
+    if (this.feedbackEnabled !== PAPER_REFERENCE_PRESET.feedbackEnabled) {
+      divergent.push(`feedbackEnabled=${this.feedbackEnabled} (canonical: false)`);
+    }
+    if (this.activeStages !== PAPER_REFERENCE_PRESET.activeStages) {
+      divergent.push(`activeStages=${this.activeStages} (canonical: 4)`);
+    }
+    if (this.jfetMatchingSpread !== PAPER_REFERENCE_PRESET.jfetMatchingSpread) {
+      divergent.push(`jfetMatchingSpread=${this.jfetMatchingSpread} (canonical: 0)`);
+    }
+    if (this.analogWarmth !== PAPER_REFERENCE_PRESET.analogWarmth) {
+      divergent.push(`analogWarmth=${this.analogWarmth} (canonical: false)`);
+    }
+    if (this.extraDcBlockerEnabled !== PAPER_REFERENCE_PRESET.extraDcBlockerEnabled) {
+      divergent.push(`extraDcBlockerEnabled=${this.extraDcBlockerEnabled} (canonical: false)`);
+    }
+    if (
+      this.jfet.Vp !== DEFAULT_2N5952_PARAMS.Vp ||
+      this.jfet.IS0 !== DEFAULT_2N5952_PARAMS.IS0 ||
+      this.jfet.lambda !== DEFAULT_2N5952_PARAMS.lambda
+    ) {
+      divergent.push(
+        `jfetParams=(Vp=${this.jfet.Vp}, IS0=${this.jfet.IS0}, lambda=${this.jfet.lambda})`
+      );
+    }
+
+    return {
+      baseProfile: 'paper_reference',
+      effectiveProfile: divergent.length === 0 ? 'paper_reference' : 'paper_reference_modified',
+      isCanonicalPaperReference: divergent.length === 0,
+      divergentParameters: divergent,
+    };
+  }
+
+  /**
+   * Returns a complete reproducible snapshot of the active DSP configuration for scientific reports.
+   */
+  public getConfigurationSnapshot(): WDFConfigurationSnapshot {
+    const status = this.getProfileStatus();
+    return {
+      sampleRate: this.fs,
+      profile: this.profile,
+      effectiveProfile: status.effectiveProfile,
+      isCanonicalPaperReference: status.isCanonicalPaperReference,
+      divergentParameters: status.divergentParameters,
+      jfetModel: this.jfetModel,
+      speedHz: this.speedHz,
+      lfoOffset: this.lfoOffset,
+      lfoAmplitude: this.lfoAmplitude,
+      lfoDutyCycle: this.lfoDutyCycle,
+      lfoShape: this.lfoShape,
+      lfoFrozen: this.lfoFrozen,
+      lfoFrozenPhase: this.lfoFrozenPhase,
+      feedbackEnabled: this.feedbackEnabled,
+      feedbackAmount: this.feedbackAmount,
+      activeStages: this.activeStages,
+      jfetParams: { ...this.jfet },
+      jfetMatchingSpread: this.jfetMatchingSpread,
+      analogWarmth: this.analogWarmth,
+      outputGainMode: this.outputGainMode,
+      makeUpGainScalar: this.cachedMakeUpGain,
+      outputSignConvention:
+        this.outputGainMode === 'authors_mkup12'
+          ? 'non_inverting_matlab_mkup12'
+          : 'inverting_common_emitter',
+      extraDcBlockerEnabled: this.extraDcBlockerEnabled,
+      initializeAtDcEquilibrium: this.initializeAtDcEquilibrium,
+      diagnosticsEnabled: this.diagnosticsEnabled,
+    };
+  }
+
+  private syncInternalIds(): void {
+    this.jfetModelId =
+      this.jfetModel === 'paper_reference' ? JFET_MODEL_PAPER_ID : JFET_MODEL_SMOOTH_ID;
+    this.lfoShapeId =
+      this.lfoShape === 'pure_triangle' ? LFO_SHAPE_TRIANGLE_ID : LFO_SHAPE_CURVED_ID;
+
+    if (this.outputGainMode === 'raw') {
+      this.cachedMakeUpGain = 1.0;
+      this.outputSignMultiplier = -1.0;
+    } else if (this.outputGainMode === 'unity_total') {
+      this.cachedMakeUpGain = this.totalAnalyticalCompGain;
+      this.outputSignMultiplier = -1.0;
+    } else if (this.outputGainMode === 'authors_mkup12') {
+      this.cachedMakeUpGain = this.authorsMatlabMkupGain;
+      this.outputSignMultiplier = 1.0; // Matches polimi-ispl main.m: mkupGain * (a_out(6))/2
+    } else {
+      this.cachedMakeUpGain = this.stage3AnalyticalCompGain;
+      this.outputSignMultiplier = -1.0;
+    }
+  }
+
   public setParameters(params: Partial<WDFPhase90Parameters>): void {
     if (params.profile !== undefined) this.profile = params.profile;
     if (params.jfetModel !== undefined) this.jfetModel = params.jfetModel;
     if (params.speedHz !== undefined) this.setSpeed(params.speedHz);
-    if (params.lfoOffset !== undefined) this.lfoOffset = params.lfoOffset;
-    if (params.lfoAmplitude !== undefined) this.lfoAmplitude = params.lfoAmplitude;
+    if (params.lfoOffset !== undefined) {
+      assertFiniteNumber(params.lfoOffset, 'lfoOffset');
+      this.lfoOffset = params.lfoOffset;
+    }
+    if (params.lfoAmplitude !== undefined) {
+      assertFiniteNumber(params.lfoAmplitude, 'lfoAmplitude');
+      if (params.lfoAmplitude < 0) {
+        throw new RangeError(`Invalid lfoAmplitude (${params.lfoAmplitude}): must be >= 0`);
+      }
+      this.lfoAmplitude = params.lfoAmplitude;
+    }
     if (params.lfoDutyCycle !== undefined) {
-      this.lfoDutyCycle = Math.max(0.05, Math.min(0.95, params.lfoDutyCycle));
+      assertFiniteNumber(params.lfoDutyCycle, 'lfoDutyCycle');
+      if (params.lfoDutyCycle <= 0.0 || params.lfoDutyCycle >= 1.0) {
+        throw new RangeError(
+          `Invalid lfoDutyCycle (${params.lfoDutyCycle}): must lie strictly within (0, 1)`
+        );
+      }
+      this.lfoDutyCycle = params.lfoDutyCycle;
     }
     if (params.lfoShape !== undefined) this.lfoShape = params.lfoShape;
     if (params.lfoFrozen !== undefined) this.lfoFrozen = params.lfoFrozen;
     if (params.lfoFrozenPhase !== undefined) {
+      assertFiniteNumber(params.lfoFrozenPhase, 'lfoFrozenPhase');
       const p = params.lfoFrozenPhase % 1.0;
       this.lfoFrozenPhase = p < 0 ? p + 1.0 : p;
     }
     if (params.feedbackEnabled !== undefined) this.feedbackEnabled = params.feedbackEnabled;
     if (params.feedbackAmount !== undefined) {
-      this.feedbackAmount = Math.max(0, Math.min(0.85, params.feedbackAmount));
+      assertFiniteNumber(params.feedbackAmount, 'feedbackAmount');
+      if (params.feedbackAmount < 0 || params.feedbackAmount > 0.95) {
+        throw new RangeError(
+          `Invalid feedbackAmount (${params.feedbackAmount}): must lie in [0, 0.95]`
+        );
+      }
+      this.feedbackAmount = params.feedbackAmount;
     }
     if (params.activeStages !== undefined) this.setActiveStages(params.activeStages);
     if (params.jfetParams !== undefined) {
-      this.jfet = { ...this.jfet, ...params.jfetParams };
+      const merged: JFETParams = { ...this.jfet, ...params.jfetParams };
+      validateJfetParams(merged);
+      this.jfet = merged;
       this.updateStageJfetParams();
     }
     if (params.jfetMatchingSpread !== undefined) {
@@ -568,15 +795,29 @@ export class MXRPhase90WDF {
     if (params.diagnosticsEnabled !== undefined) {
       this.diagnosticsEnabled = params.diagnosticsEnabled;
     }
+    this.syncInternalIds();
   }
 
   public setLfoFrozen(frozen: boolean, phase?: number): void {
     this.lfoFrozen = frozen;
     if (phase !== undefined) {
+      assertFiniteNumber(phase, 'lfoFrozenPhase');
       const p = phase % 1.0;
       this.lfoFrozenPhase = p < 0 ? p + 1.0 : p;
       this.lfoPhase = this.lfoFrozenPhase;
     }
+  }
+
+  public setLfoPhase(phase: number): void {
+    assertFiniteNumber(phase, 'lfoPhase');
+    const p = phase % 1.0;
+    this.lfoPhase = p < 0 ? p + 1.0 : p;
+    this.lfoSmoothState =
+      this.lfoOffset + this.lfoAmplitude * this.evaluateTriangle(this.lfoPhase);
+  }
+
+  public getLfoPhase(): number {
+    return this.lfoPhase;
   }
 
   public setDiagnosticsEnabled(enabled: boolean): void {
@@ -588,40 +829,67 @@ export class MXRPhase90WDF {
   }
 
   // -------------------------------------------------------------------------
-  // Backwards-Compatible Setter Wrappers (preserves existing AudioEngine/UI)
+  // Backwards-Compatible Setter Wrappers (with M2.14 Validation)
   // -------------------------------------------------------------------------
 
   public setSampleRate(fs: number): void {
+    assertFiniteNumber(fs, 'sampleRate');
+    if (fs <= 0) {
+      throw new RangeError(`Invalid sampleRate: ${fs}`);
+    }
     if (this.fs !== fs) {
       this.prepare(fs);
     }
   }
 
   public setSpeed(speedHz: number): void {
-    this.speedHz = Math.max(0.0, Math.min(20.0, speedHz));
+    assertFiniteNumber(speedHz, 'speedHz');
+    if (speedHz < 0 || speedHz > 50.0) {
+      throw new RangeError(`Invalid speedHz (${speedHz}): must lie in [0, 50] Hz`);
+    }
+    this.speedHz = speedHz;
   }
 
   public setLfoParams(offset: number, amplitude: number, dutyCycle: number): void {
+    assertFiniteNumber(offset, 'lfoOffset');
+    assertFiniteNumber(amplitude, 'lfoAmplitude');
+    assertFiniteNumber(dutyCycle, 'lfoDutyCycle');
+    if (amplitude < 0) {
+      throw new RangeError(`Invalid lfoAmplitude (${amplitude}): must be >= 0`);
+    }
+    if (dutyCycle <= 0.0 || dutyCycle >= 1.0) {
+      throw new RangeError(`Invalid lfoDutyCycle (${dutyCycle}): must lie strictly within (0, 1)`);
+    }
     this.lfoOffset = offset;
     this.lfoAmplitude = amplitude;
-    this.lfoDutyCycle = Math.max(0.05, Math.min(0.95, dutyCycle));
+    this.lfoDutyCycle = dutyCycle;
   }
 
   public setLfoShape(shape: LfoShapeType): void {
     this.lfoShape = shape;
+    this.syncInternalIds();
   }
 
   public setJfetModel(model: JfetModelType): void {
     this.jfetModel = model;
+    this.syncInternalIds();
   }
 
   public setJfetMatchingSpread(spread: number): void {
-    this.jfetMatchingSpread = Math.max(0, Math.min(0.15, spread));
+    assertFiniteNumber(spread, 'jfetMatchingSpread');
+    if (spread < 0 || spread > 0.25) {
+      throw new RangeError(`Invalid jfetMatchingSpread (${spread}): must lie in [0, 0.25]`);
+    }
+    this.jfetMatchingSpread = spread;
     this.updateStageJfetParams();
   }
 
   public setBiasVoltage(vBias: number): void {
-    this.lfoOffset = Math.max(2.8, Math.min(3.8, vBias));
+    assertFiniteNumber(vBias, 'biasVoltage');
+    if (vBias < 2.0 || vBias > 4.5) {
+      throw new RangeError(`Invalid biasVoltage (${vBias}): must lie in [2.0, 4.5] V`);
+    }
+    this.lfoOffset = vBias;
   }
 
   public setAnalogWarmth(enabled: boolean): void {
@@ -633,11 +901,17 @@ export class MXRPhase90WDF {
   }
 
   public setActiveStages(stages: number): void {
-    this.activeStages = Math.max(1, Math.min(4, Math.floor(stages)));
+    assertFiniteNumber(stages, 'activeStages');
+    if (!Number.isInteger(stages) || stages < 1 || stages > 4) {
+      throw new RangeError(`Invalid activeStages (${stages}): must be an integer in [1, 4]`);
+    }
+    this.activeStages = stages;
   }
 
   public setJFETParams(params: Partial<JFETParams>): void {
-    this.jfet = { ...this.jfet, ...params };
+    const merged: JFETParams = { ...this.jfet, ...params };
+    validateJfetParams(merged);
+    this.jfet = merged;
     this.updateStageJfetParams();
   }
 
@@ -720,16 +994,7 @@ export class MXRPhase90WDF {
 
     // -----------------------------------------------------------------------
     // 2. Stage 2: Phase-Shifting Unit (DAFx24 Fig. 2(b), Eq. 21)
-    //
-    // Algebraic Equilibration & Symbolic Cancellation of g_s = 1/Rs (M1.6):
-    //   Raw M(g5) = QI_ps * Z^-1 * QV_ps^T mixes g_s = 1e4 with g_R5 = 4.17e-5
-    //   (cond_2 ~ 5e8..1e9). Applying exact invertible row operations T:
-    //     Row0' = Rs * (Row0 - Row3)
-    //     Row1' = (1 / gC2) * (Row1 - Row3)
-    //     Row2' = R4 * Row2
-    //     Row3' = Rs * (2*Row3 - Row0)
-    //   eliminates g_s - g_s symbolically without any approximation, yielding
-    //   M_eq(g5) = M0_eq + (g5 / gC2) * e1 * e1^T with cond_2(M0_eq) < 3!
+    // Algebraic Equilibration & Symbolic Cancellation of g_s = 1/Rs (M1.6)
     // -----------------------------------------------------------------------
     this.gC2 = 2.0 * this.fs * this.C2;
     this.invGC2 = 1.0 / this.gC2;
@@ -809,8 +1074,6 @@ export class MXRPhase90WDF {
 
   /**
    * Offline inspection helper for M1.6 numerical stability tests.
-   * Builds both the raw unstabilized Eq. (21) M matrix and the algebraically
-   * equilibrated M_eq matrix at a given JFET resistance.
    */
   public inspectStage2Matrices(rJfet: number, rsOverride?: number): Stage2MatrixInspection {
     const Rs = rsOverride ?? this.Rs;
@@ -860,17 +1123,16 @@ export class MXRPhase90WDF {
   }
 
   // -------------------------------------------------------------------------
-  // JFET Conductance / Resistance Computation (M1.4)
+  // Scalar JFET Conductance / Resistance Computation (M2.1.4.1 / M2.13)
   // -------------------------------------------------------------------------
 
   public computeGJFET(v1: number, v2: number, stageIdx: number = 0): number {
     const Vp_u = this.stageVp[stageIdx];
     const IS0_u = this.stageIS0[stageIdx];
-
-    if (this.jfetModel === 'paper_reference') {
-      return evaluateJfetPaperReference(v1, v2, Vp_u, IS0_u, this.jfet.lambda).conductance;
+    if (this.jfetModelId === JFET_MODEL_PAPER_ID) {
+      return computeJfetConductancePaperReference(v1, v2, Vp_u, IS0_u, this.jfet.lambda);
     }
-    return evaluateJfetSmoothMusical(v1, v2, Vp_u, IS0_u, this.jfet.lambda).conductance;
+    return computeJfetConductanceSmoothMusical(v1, v2, Vp_u, IS0_u, this.jfet.lambda);
   }
 
   public computeRJFET(v1: number, v2: number, stageIdx: number = 0): number {
@@ -890,7 +1152,8 @@ export class MXRPhase90WDF {
 
   private stepLFO(): number {
     if (this.lfoFrozen) {
-      const frozenVoltage = this.lfoOffset + this.lfoAmplitude * this.evaluateTriangle(this.lfoFrozenPhase);
+      const frozenVoltage =
+        this.lfoOffset + this.lfoAmplitude * this.evaluateTriangle(this.lfoFrozenPhase);
       this.lfoSmoothState = frozenVoltage;
       return frozenVoltage;
     }
@@ -902,7 +1165,7 @@ export class MXRPhase90WDF {
 
     const rawVoltage = this.lfoOffset + this.lfoAmplitude * this.evaluateTriangle(this.lfoPhase);
 
-    if (this.lfoShape === 'curved_analog') {
+    if (this.lfoShapeId === LFO_SHAPE_CURVED_ID) {
       this.lfoSmoothState += this.lfoFilterAlpha * (rawVoltage - this.lfoSmoothState);
       return this.lfoSmoothState;
     }
@@ -911,7 +1174,7 @@ export class MXRPhase90WDF {
   }
 
   // -------------------------------------------------------------------------
-  // Real-Time Zero-Allocation Sample & Block Processors
+  // Real-Time Scalar Sample & Monomorphic Block Processors (M2.1 / M2.13)
   // -------------------------------------------------------------------------
 
   public processSample(vin: number): number {
@@ -926,13 +1189,11 @@ export class MXRPhase90WDF {
     this.b_in[2] = 0.0;
     this.b_in[3] = bIn3;
 
-    // Row 1 (Port 1 = C1): a1 = S_in[4..7] . b_in
     const a1_in = this.S_in[4] * bIn0 + this.S_in[5] * bIn1 + this.S_in[7] * bIn3;
-    // Row 2 (Port 2 = RL -> V1): a2 = S_in[8..11] . b_in
     const a2_in = this.S_in[8] * bIn0 + this.S_in[9] * bIn1 + this.S_in[11] * bIn3;
 
     this.b_in[1] = a1_in;
-    const V1 = a2_in * 0.5; // Physical absolute node voltage (~+5.1 V + AC)
+    const V1 = a2_in * 0.5;
 
     // -----------------------------------------------------------------------
     // LFO Modulation
@@ -941,11 +1202,11 @@ export class MXRPhase90WDF {
     const vgs = VLFO - this.Vref;
 
     // -----------------------------------------------------------------------
-    // Stage 2: Cascade of 4 All-Pass Units (Fig. 6, Eq. 21 + M1.6 Equilibrated SM)
+    // Stage 2: Cascade of 4 All-Pass Units (Fig. 6, Eq. 21 + Equilibrated SM)
     // -----------------------------------------------------------------------
     let Vps_curr = V1;
-    // AC-coupled musical feedback around Vref (never injects DC bias drift)
-    const fbSignal = this.feedbackEnabled ? this.prevV2Relative * this.feedbackAmount : 0.0;
+    const fbEnabled = this.feedbackEnabled;
+    const fbSignal = fbEnabled ? this.prevV2Relative * this.feedbackAmount : 0.0;
 
     const invM = this.M0_eq_inv;
     const u0 = this.smU[0], u1 = this.smU[1], u2 = this.smU[2], u3 = this.smU[3];
@@ -956,23 +1217,37 @@ export class MXRPhase90WDF {
     const vref = this.Vref;
     const activeStages = this.activeStages;
     const diagOn = this.diagnosticsEnabled;
+    const jfetModelId = this.jfetModelId;
+    const lambda = this.jfet.lambda;
 
     for (let s = 0; s < activeStages; s++) {
-      const stageVin = s === 1 && this.feedbackEnabled ? Vps_curr - fbSignal : Vps_curr;
-      const b0 = -stageVin; // Port 0 polarity: v_0 = -Vps_in
+      const stageVin = s === 1 && fbEnabled ? Vps_curr - fbSignal : Vps_curr;
+      const b0 = -stageVin;
       const b3 = this.unit_c2_b[s];
       const vdsPrev = this.unit_v2[s];
 
-      const g5 = this.computeGJFET(vgs, vdsPrev, s);
+      const g5 =
+        jfetModelId === JFET_MODEL_PAPER_ID
+          ? computeJfetConductancePaperReference(
+              vgs,
+              vdsPrev,
+              this.stageVp[s],
+              this.stageIS0[s],
+              lambda
+            )
+          : computeJfetConductanceSmoothMusical(
+              vgs,
+              vdsPrev,
+              this.stageVp[s],
+              this.stageIS0[s],
+              lambda
+            );
       const g5Scaled = g5 * invGC2;
 
-      // Equilibrated RHS (zero 1e4 - 1e4 cancellation):
       const y0 = b0 - rsGc2 * b3;
       const y1 = -b3;
-      // y2 = 0
       const y3 = -(b0 + vref) + 2.0 * rsGc2 * b3;
 
-      // Sherman-Morrison solve: w = M0_eq^-1 * y - beta * (v . y) * u
       const w0_0 = invM[0] * y0 + invM[1] * y1 + invM[3] * y3;
       const w0_1 = invM[4] * y0 + invM[5] * y1 + invM[7] * y3;
       const w0_2 = invM[8] * y0 + invM[9] * y1 + invM[11] * y3;
@@ -987,10 +1262,6 @@ export class MXRPhase90WDF {
       const w2 = w0_2 - scale * u2;
       const w3 = w0_3 - scale * u3;
 
-      // Reflected WDF waves:
-      // Port 3 (C2): a3 = 2*w3 - b3
-      // Port 5 (JFET, b5 = 0): a5 = 2*w1 => v_ds = a5/2 = w1
-      // Port 6 (RL, b6 = 0): a6 = 2*(-w0 - w2 - w3) => Vps_out = a6/2 = -(w0 + w2 + w3)
       const a3 = 2.0 * w3 - b3;
       this.unit_c2_b[s] = a3;
       this.unit_v2[s] = w1;
@@ -1021,7 +1292,6 @@ export class MXRPhase90WDF {
     this.b_out[4] = V1;
     this.b_out[5] = 0.0;
 
-    // Only b_out[0], b_out[2], b_out[4] are non-zero
     const a2_out =
       this.S_out[12] * V2 + this.S_out[14] * bOut2 + this.S_out[16] * V1;
     const a5_out =
@@ -1029,11 +1299,10 @@ export class MXRPhase90WDF {
 
     this.b_out[2] = a2_out;
 
-    // Physical voltage across R6 output load with inverting common-emitter sign convention
+    // Physical voltage across R6 load (with inverting sign convention; +a5_out/2 when authors_mkup12)
     const voutRawStage3 = -(a5_out * 0.5);
-    const compensatedOut = voutRawStage3 * this.makeUpGain;
+    const compensatedOut = this.outputSignMultiplier * (a5_out * 0.5) * this.cachedMakeUpGain;
 
-    // Optional musical soft saturation (strictly disabled in paper_reference)
     let outVal = compensatedOut;
     if (this.analogWarmth) {
       const threshold = 1.2;
@@ -1044,7 +1313,6 @@ export class MXRPhase90WDF {
       }
     }
 
-    // Optional legacy extra DC blocker (disabled by default; Stage 3 C3 blocks DC natively)
     if (this.extraDcBlockerEnabled) {
       const hp = this.dcAlpha * (this.dcPrevOut + outVal - this.dcPrevIn);
       this.dcPrevIn = outVal;
@@ -1071,10 +1339,50 @@ export class MXRPhase90WDF {
     return outVal;
   }
 
+  /** Monomorphic Float64Array block processor (GeaStack M2.13). */
+  public processBlockF64(input: Float64Array, output: Float64Array): void {
+    const len = input.length;
+    if (output.length !== len) {
+      throw new RangeError(
+        `processBlockF64 buffer length mismatch: input.length=${len}, output.length=${output.length}`
+      );
+    }
+    for (let i = 0; i < len; i++) {
+      output[i] = this.processSample(input[i]);
+    }
+  }
+
+  /** Monomorphic Float32Array block processor (GeaStack M2.13 / Web Audio adapter). */
+  public processBlockF32(input: Float32Array, output: Float32Array): void {
+    const len = input.length;
+    if (output.length !== len) {
+      throw new RangeError(
+        `processBlockF32 buffer length mismatch: input.length=${len}, output.length=${output.length}`
+      );
+    }
+    for (let i = 0; i < len; i++) {
+      output[i] = this.processSample(input[i]);
+    }
+  }
+
+  /** Compatibility block adapter dispatching to monomorphic Float64/Float32 loops. */
   public processBlock(
     input: Float64Array | Float32Array,
     output: Float64Array | Float32Array
   ): void {
+    if (input.length !== output.length) {
+      throw new RangeError(
+        `processBlock buffer length mismatch: input.length=${input.length}, output.length=${output.length}`
+      );
+    }
+    if (input instanceof Float64Array && output instanceof Float64Array) {
+      this.processBlockF64(input, output);
+      return;
+    }
+    if (input instanceof Float32Array && output instanceof Float32Array) {
+      this.processBlockF32(input, output);
+      return;
+    }
     const len = input.length;
     for (let i = 0; i < len; i++) {
       output[i] = this.processSample(input[i]);
@@ -1083,6 +1391,6 @@ export class MXRPhase90WDF {
 
   /** Backwards-compatible alias for AudioEngine */
   public processBuffer(input: Float32Array, output: Float32Array): void {
-    this.processBlock(input, output);
+    this.processBlockF32(input, output);
   }
 }
