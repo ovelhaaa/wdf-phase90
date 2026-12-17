@@ -680,11 +680,11 @@ int main(int argc, char** argv) {
     const uint32_t* fb = renderer.framebuffer();
     bool renderOk = (fb != nullptr);
     if (renderOk) {
-      // Sample Duna ivory panel pixel (60, 120) vs dark oscilloscope CRT corner (266, 98)
-      const uint32_t orangePx = fb[120u * wdf_phase90_gui::kLogicalWidth + 60u];
-      const uint32_t scopePx = fb[98u * wdf_phase90_gui::kLogicalWidth + 266u];
-      const uint32_t oR = (orangePx >> 16) & 0xFFu;
-      const uint32_t oB = orangePx & 0xFFu;
+      // Sample the ivory panel and the dark display margin outside the animated traces.
+      const uint32_t ivoryPx = fb[120u * wdf_phase90_gui::kLogicalWidth + 60u];
+      const uint32_t scopePx = fb[32u * wdf_phase90_gui::kLogicalWidth + 240u];
+      const uint32_t oR = (ivoryPx >> 16) & 0xFFu;
+      const uint32_t oB = ivoryPx & 0xFFu;
       const uint32_t sR = (scopePx >> 16) & 0xFFu;
       const uint32_t sG = (scopePx >> 8) & 0xFFu;
       renderOk = (oR > 180u && oB > 150u && sR < 35u && sG < 40u);
