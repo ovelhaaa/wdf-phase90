@@ -159,9 +159,15 @@ class WdfPhase90GuiRenderer {
       std::memset(pixels_, 0, sizeof(uint32_t) * kLogicalWidth * kLogicalHeight);
     }
     initLayout();
+    if (pixels_) {
+      paintChassis();
+      plate_ = new (std::nothrow) uint32_t[kLogicalWidth * kLogicalHeight];
+      if (plate_) std::memcpy(plate_, pixels_, frameBytes);
+    }
   }
 
   ~WdfPhase90GuiRenderer() noexcept {
+    delete[] plate_;
     delete[] pixels_;
     pixels_ = nullptr;
   }
@@ -497,7 +503,9 @@ class WdfPhase90GuiRenderer {
 
   void display(const double* p,const GuiTelemetry& t,bool bypass) noexcept {
     fillRoundedRectGradient(225,10,725,201,12,0xff443930,0xff0f0e0c);
-    fillRoundedRectGradient(230,15,715,191,8,0xff110f0c,0xff24160e);
+    fillRoundedRectGradient(230,15,715,191,8,0xff1e1914,0xff120e0b);
+    strokeRoundedRect(231,16,713,189,8,0xff4b3929);
+    fillRect(244,47,688,1,0xff483221);
     for(int y=58;y<=178;y+=24) fillRect(241,y,693,1,0xff402719);
     const double fs = std::isfinite(t.sampleRate) && t.sampleRate > 0 ? t.sampleRate : 48000.;
     const double highHz = fs < 20000 ? fs * 0.5 : 10000.;
@@ -522,11 +530,14 @@ class WdfPhase90GuiRenderer {
       response(right,p,t.rightVoltageV,fs,highHz);
       trace(right,99,1.3f,0xffffe5ad);
     }
-    trace(history_[head_],99,2.4f,fire);
+    trace(history_[head_],99,5.5f,0xff82370b);
+    trace(history_[head_],99,2.6f,fire);
     trace(history_[head_],99,1,0xffffbe57);
-    drawText(249,28,"<",2,fire);
-    drawText(514,28,">",2,fire);
-    drawTextCentered(388,30,activePresetIndex_>=0?kFactoryPresets[activePresetIndex_].name:"CUSTOM",1,cream);
+    drawLineAA(260,26,254,32,1.8f,fire);
+    drawLineAA(254,32,260,38,1.8f,fire);
+    drawLineAA(516,26,522,32,1.8f,fire);
+    drawLineAA(522,32,516,38,1.8f,fire);
+    engrave(388,27,activePresetIndex_>=0?kFactoryPresets[activePresetIndex_].name:"CUSTOM",1.48f,cream);
     drawText(569,30,bypass?"BYPASS":p[kGuiParamStereoPhaseDeg]>0?"EST SWEEP L / R":"EST SWEEP",1,fire);
     for(int i=0;i<2;i++){
       drawText(772,24+i*12,i?"OUT":"IN",1,cream);
@@ -566,7 +577,7 @@ class WdfPhase90GuiRenderer {
     }
   }
 
-  void dial(const KnobSpec& k,double value,bool hover) noexcept {
+  void paintKnob(const KnobSpec& k) noexcept {
     const float x=k.cx,y=k.cy,r=k.radius;
     const bool hero=k.isHero, orange=k.paramId==kGuiParamMix;
     const int steps=hero?40:10;
@@ -576,37 +587,61 @@ class WdfPhase90GuiRenderer {
       if(hero) drawLineAA(x+dx*76,y+dy*76,x+dx*(i%5?82:89),y+dy*(i%5?82:89),i%5?1:2,ink);
       else drawDiscAA(x+dx*36,y+dy*36,1.45f,cream);
     }
-    drawDiscAA(x+1,y+4,r+2,0xff090704,.38f);
-    drawDiscAA(x,y,r+1,hover?fire:0xff15120e);
-    for(int i=0;i<64;i++){
-      const float a=i*detail::kPiF/32;
-      drawDiscAA(x+std::cos(a)*r*.94f,y+std::sin(a)*r*.94f,r*.06f,
-        detail::lerpColor(orange?0xffa33505:0xff110f0d,orange?0xffff9b43:0xff6a6156,.48f-.47f*std::sin(a)));
+    // Fixed studio lighting. Bake the scalloped rim and anodized face once.
+    for (int i=9; i>=0; --i)
+      drawDiscAA(x+1,y+4,r+i*.65f,0xff070604,.075f);
+    const int limit=int(r)+1;
+    for (int j=-limit;j<=limit;++j) {
+      for (int i=-limit;i<=limit;++i) {
+        const float u=(i+.5f)/r, v=(j+.5f)/r;
+        const float d=std::sqrt(u*u+v*v);
+        if (d>1.02f) continue;
+        const float light=-.32f*u-.91f*v;
+        const float rib=std::cos(std::atan2(v,u)*(hero?84:44));
+        const float alpha=detail::clampF((.991f+.009f*rib-d)*r+.5f,0,1);
+        float level=.38f+.31f*light+.24f*rib;
+        if (d<.87f) level=.49f+.48f*light;
+        if (d<.825f) level=.135f+.16f*light;
+        if (d<.79f) level=.36f+.19f*light+.016f*std::cos(d*r*3);
+        const auto color=detail::lerpColor(orange?0xffaf3505:0xff070707,
+                                           orange?0xffffb858:0xff686561,level);
+        setPixelBlend(int(x)+i,int(y)+j,color,alpha);
+      }
     }
-    for(int i=int(r*.89f);i>0;--i){
-      const float a=i/r;
-      drawDiscAA(x,y+(r*.89f-i)*.04f,float(i),detail::lerpColor(
-        orange?0xffff8534:0xff353330,orange?0xffed5208:0xff191817,a*a));
-    }
+    engrave(x,hero?351:y-55,k.label,hero?2.5f:1.68f,hero?ink:cream);
+  }
+
+  void dial(const KnobSpec& k,double value,bool hover) noexcept {
+    const float x=k.cx,y=k.cy,r=k.radius;
+    const bool hero=k.isHero;
+    if (hover) drawArcAA(x,y,r+2,1.5f,135,405,fire);
     const float a=(.75f+1.5f*float(normalizeKnob(k,value)))*detail::kPiF;
     const float dx=r*std::cos(a),dy=r*std::sin(a);
     drawLineAA(x+dx*.38f,y+dy*.38f,x+dx*.93f,y+dy*.93f,hero?6:3,hero?fire:cream);
     char str[28];
     formatKnobValue(k.paramId,value,str,sizeof(str));
-    drawTextCentered(x,hero?350:y-58,k.label,hero?3:2,hero?ink:cream);
-    drawTextCentered(x,hero?382:y+39,str,2,hero?ink:0xffefd2a7);
+
+    engrave(x,hero?381:y+40,str,hero?1.85f:1.57f,hero?ink:0xfff4d8af);
+  }
+
+  void key(float x,float y,float w,float h,bool selected) noexcept {
+    fillRoundedRect(x,y+2,w,h,4,0xff070605);
+    fillRoundedRectGradient(x,y,w,h,4,selected?0xffffb666:0xff4a4640,
+                                        selected?0xff962e03:0xff100f0d);
+    fillRoundedRectGradient(x+1,y+1,w-2,h-4,3,selected?0xffff913c:0xff302e2a,
+                                             selected?0xfff76811:0xff191816);
   }
 
   void pair(const char* title,Rect a,Rect b,const char* l,const char* r,bool right) noexcept {
-    drawTextCentered(b.x,a.y-42,title,2,cream);
-    fillRoundedRect(a.x+3,a.y,a.w+b.w-6,34,6,0xff090807);
-    const Rect& active=right?b:a;
-    fillRoundedRectGradient(active.x+4,a.y+3,active.w-8,28,4,0xffff913c,0xffee570b);
-    drawTextCentered(a.x+a.w/2,a.y+14,l,1,right?cream:ink);
-    drawTextCentered(b.x+b.w/2,b.y+14,r,1,right?ink:cream);
+    engrave(b.x,a.y-40,title,1.68f,cream);
+    fillRoundedRect(a.x+2,a.y,a.w+b.w-4,35,5,0xff090807);
+    key(a.x+4,a.y+2,a.w-5,30,!right);
+    key(b.x+1,b.y+2,b.w-5,30,right);
+    drawTextCentered(a.x+a.w/2+1,a.y+13,l,1,right?cream:ink);
+    drawTextCentered(b.x+b.w/2-1,a.y+13,r,1,right?ink:cream);
   }
 
-  void drawPanel(const double* p,const GuiTelemetry& t,bool bypass) noexcept {
+  void paintChassis() noexcept {
     fillRect(0,0,960,148,0xfff7ead5);
     fillVerticalGradient(0,148,960,352,0xfff7ead5,0xffe9d7ba);
 
@@ -615,32 +650,59 @@ class WdfPhase90GuiRenderer {
       fillRoundedRectGradient(225,y,725,135,10,0xff433d35,0xfffdf0d9);
       fillRoundedRectGradient(226,y+1,723,131,9,0xff292724,0xff161513);
     }
+    for (const auto& knob : knobs_) paintKnob(knob);
+    for (int y : {16,484}) {
+      drawDiscAA(16,y+1,10,0xfffdf3e2);
+      drawDiscAA(16,y,9,ink);
+      drawDiscAA(16,y,8,0xff9e907c);
+      drawDiscAA(15,y-1,7,0xffd0c2a9);
+      drawLineAA(11,y+6,21,y-4,2,0xfff8edd9);
+      drawLineAA(11,y+5,21,y-5,2,ink);
+    }
+    // Fixed-seed powder coat, stable across repaints.
+    uint32_t seed=9027;
+    for (unsigned i=0;i<kLogicalWidth*kLogicalHeight;i++) {
+      seed=1664525u*seed+1013904223u;
+      const int delta=int(seed>>29)-3;
+      const auto channel=[&](unsigned shift) {
+        const int n=int((pixels_[i]>>shift)&255u)+delta;
+        return uint8_t(n<0?0:n>255?255:n);
+      };
+      pixels_[i]=detail::makeColor(channel(16),channel(8),channel(0));
+    }
+  }
+
+  void drawPanel(const double* p,const GuiTelemetry& t,bool bypass) noexcept {
+    if (plate_) std::memcpy(pixels_,plate_,frameBytes);
+    else paintChassis();
     display(p,t,bypass);
     for(int i=0;i<int(kKnobCount);i++) dial(knobs_[i],p[knobs_[i].paramId],i==dragKnob_||i==hoverKnob_);
     pair("SHAPE",rectShapeTri_,rectShapeCurved_,"TRI","CURVE",p[kGuiParamLfoShape]>=.5);
     pair("PROFILE",rectProfilePaper_,rectProfileVintage_,"PAPER","VINTAGE",p[kGuiParamProfile]>=.5);
     pair("JFET",rectJfetPaper_,rectJfetSmooth_,"2N5952","SMOOTH",p[kGuiParamJfetModel]>=.5);
     pair("WARMTH",rectWarmthOff_,rectWarmthOn_,"OFF","ON",p[kGuiParamAnalogWarmth]>=.5);
-    drawTextCentered(529,363,"STAGES",2,cream);
+    engrave(529,365,"STAGES",1.68f,cream);
     for(int i=0;i<4;i++){
       const bool on=int(p[kGuiParamStages])==i+1;
       const float x=rectStages_[i].x;
-      fillRoundedRect(x+1,405,24,34,4,on?fire:0xff090807);
+      key(x+1,407,24,30,on);
       char c[2]={char('1'+i),0};
-      drawTextCentered(x+13,415,c,2,on?ink:cream);
+      engrave(x+13,416,c,1.68f,on?ink:cream);
     }
-    fillRoundedRect(27,423,134,49,7,ink);
-    fillRoundedRectGradient(29,425,130,44,5,0xffff9c45,0xffee5909);
-    drawTextCentered(94,440,"BYPASS",2,ink);
-    drawDiscAA(185,447,13,ink);
-    drawDiscAA(185,447,10,bypass?0xff5c3218:fire);
-    if(!bypass) drawGlowDisc(185,447,19,0xffffbd31,.85f);
-    drawDiscAA(182,444,3,cream,.75f);
-    for(int y:{16,484}){
-      drawDiscAA(16,y,9,ink);
-      drawDiscAA(16,y,8,0xffbcae96);
-      drawLineAA(11,y+5,21,y-5,2,ink);
+    fillRoundedRectGradient(25,422,138,54,8,0xff917f67,0xfffff3db);
+    fillRoundedRect(26,423,136,51,7,ink);
+    key(29,bypass?429:425,130,bypass?40:44,true);
+    engrave(94,bypass?443:441,"BYPASS",1.78f,ink);
+    drawDiscAA(185,448,15,0xfffdf2de);
+    drawDiscAA(185,447,14,0xff766854);
+    drawDiscAA(185,447,12,ink);
+    drawDiscAA(185,447,10,bypass?0xff53230f:0xffd73d00);
+    if(!bypass) {
+      drawGlowDisc(185,447,23,0xffff7918,.79f);
+      drawGlowDisc(185,448,10,0xffffdf65,1.f);
+      drawDiscAA(185,448,3,0xffffef9a);
     }
+    drawDiscAA(181,442,2,cream,bypass?.24f:.87f);
   }
 
   static void formatKnobValue(uint32_t paramId, double val, char* out, size_t cap) noexcept {
@@ -890,29 +952,46 @@ class WdfPhase90GuiRenderer {
       "06003041423303", "103041453616050110 2446", "06003041423303 2346",
       "40100102133344453606", "0040 2026", "000516364540", "002640",
       "0005234540", "0046 4006", "002340 2326", "00400646"};
+    static constexpr const char* digits[] = {
+      "103041453616050110", "112026 0636", "01103041420646", "0040223344453606",
+      "36300444", "40000312324345361605", "3010010516364544331304", "004016",
+      "103041423313020110 1304051636454433", "1636454130100102133342"};
+    if(c>='0' && c<='9') return digits[c-'0'];
+    if(c=='%') return "4006 0010110100 3545463635";
     if(c>='A' && c<='Z') return letters[c-'A'];
     return nullptr;
+  }
+
+  // Fractional stroke sizing for the engraved controls, independent of the LCD font.
+  void engrave(float cx,float y,const char* text,float size,uint32_t color) noexcept {
+    float width=0;
+    for (const char* c=text;*c;++c) width+=(*c=='.'||*c==' ')?3.f:6.35f;
+    float x=cx-(width-2.35f)*size*.5f;
+    for (const char* c=text;*c;++c) {
+      if (*c=='.'||*c==' ') {
+        if (*c=='.') drawDiscAA(x,y+6*size,size*.63f,color);
+        x+=3*size;
+        continue;
+      }
+      const char ch=(*c>='a' && *c<='z')?char(*c-'a'+'A'):*c;
+      const char* path=strokes(ch);
+      bool move=true;
+      float px=0,py=0;
+      while (path && *path) {
+        if (*path==' ') { ++path; move=true; continue; }
+        const float nx=x+size*(path[0]-'0'), ny=y+size*(path[1]-'0');
+        if (!move) drawLineAA(px,py,nx,ny,size*.94f,color);
+        px=nx; py=ny; move=false; path+=2;
+      }
+      x+=6.35f*size;
+    }
   }
 
   void drawText(float x, float y, const char* text, int scale, uint32_t col) noexcept {
     if (!text || scale <= 0) return;
     int curX = static_cast<int>(x + 0.5f);
     const int baseY = static_cast<int>(y + 0.5f);
-    for (const char* p = text; *p != '\0'; ++p) {
-      const char* path = scale >= 2 ? strokes(*p) : nullptr;
-      if (path) {
-        float px=0, py=0;
-        bool move=true;
-        while (*path) {
-          if (*path==' ') { ++path; move=true; continue; }
-          const float nx=curX+scale*(0.5f+path[0]-'0');
-          const float ny=baseY+scale*(0.5f+path[1]-'0');
-          if (!move) drawLineAA(px,py,nx,ny,scale*1.04f,col);
-          px=nx; py=ny; move=false; path+=2;
-        }
-        curX+=6*scale;
-        continue;
-      }
+    for (const char* p = text; *p; ++p) {
       const uint8_t* g = detail::glyph5x7(*p);
       for (int row = 0; row < 7; ++row) {
         const uint8_t bits = g[row];
@@ -937,6 +1016,8 @@ class WdfPhase90GuiRenderer {
   }
 
   // State
+  static constexpr size_t frameBytes = sizeof(uint32_t) * kLogicalWidth * kLogicalHeight;
+  uint32_t* plate_ = nullptr;
   uint32_t* pixels_ = nullptr;
   GuiCallbacks callbacks_{};
   KnobSpec knobs_[kKnobCount]{};
