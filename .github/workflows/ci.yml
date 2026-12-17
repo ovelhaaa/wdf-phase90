@@ -91,7 +91,9 @@ jobs:
 
       - name: Execute live Chromium AudioWorklet verification (root + /wdf-phase90/ subpath)
         env:
+          PLAYWRIGHT_INSTALL_DIR: /tmp/pw-runner
           PLAYWRIGHT_MODULE_PATH: /tmp/pw-runner/node_modules/playwright
+          NODE_PATH: /tmp/pw-runner/node_modules
         run: npx tsx scripts/test-playwright-audioworklet.ts --require-browser
 
       - name: Upload live Chromium AudioWorklet report

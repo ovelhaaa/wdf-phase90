@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-16T21:35:31.818Z",
+  "generatedAt": "2026-12-17T01:13:57.974Z",
   "schemaErrors": [],
   "integrityFailures": [],
   "toolchains": {
@@ -530,7 +530,7 @@
       "license": "Apache-2.0 (project file)",
       "redistributableInGit": true,
       "localPath": "references/spice/mxr_phase90_ideal.cir",
-      "sha256Expected": "fd46ffce445cfb9f4b0483bfa848a1d9fd7763e6c9b30388a55027b397f52bae",
+      "sha256Expected": "f32fd8f20d94fbbf6acc88a583f0738bfd36c753b9951c38ee4f193c1d9375e4",
       "referenceVersion": "M2.7 Model A",
       "audio": {
         "format": "SPICE .cir",
@@ -552,8 +552,8 @@
       ],
       "status": "available_in_repo",
       "fileExists": true,
-      "fileSizeBytes": 2935,
-      "sha256Actual": "fd46ffce445cfb9f4b0483bfa848a1d9fd7763e6c9b30388a55027b397f52bae",
+      "fileSizeBytes": 2951,
+      "sha256Actual": "f32fd8f20d94fbbf6acc88a583f0738bfd36c753b9951c38ee4f193c1d9375e4",
       "sha256Match": true,
       "detectedAudio": null,
       "inspectionNotes": [

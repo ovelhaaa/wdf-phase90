@@ -91,6 +91,11 @@ function startDistServer(distRoot: string): Promise<{
       if (relPath === '/' || relPath === '') {
         relPath = '/index.html';
       }
+      if (relPath === '/favicon.ico') {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
 
       const safePath = normalize(relPath).replace(/^(\.\.[/\\])+/, '');
       const fullPath = join(distRoot, safePath);
@@ -175,32 +180,64 @@ async function main() {
     };
   }
 
+  const extractPlaywright = (mod: any): PlaywrightModule | null => {
+    if (mod && mod.chromium) return mod as PlaywrightModule;
+    if (mod && mod.default && mod.default.chromium) return mod.default as PlaywrightModule;
+    return null;
+  };
+
   const loadPlaywright = async (): Promise<PlaywrightModule | null> => {
+    const loadErrors: string[] = [];
+    const installDir = process.env.PLAYWRIGHT_INSTALL_DIR?.trim();
     const customPath = process.env.PLAYWRIGHT_MODULE_PATH?.trim();
-    if (customPath && existsSync(customPath)) {
+
+    // 1. Resolve from isolated install directory's package.json (cleanest for /tmp/pw-runner)
+    if (installDir && existsSync(join(installDir, 'package.json'))) {
       try {
-        const req = createRequire(import.meta.url);
-        const mod = req(customPath) as PlaywrightModule;
-        if (mod && mod.chromium) return mod;
-      } catch {
-        // try ESM import below
+        const req = createRequire(join(installDir, 'package.json'));
+        const pw = extractPlaywright(req('playwright'));
+        if (pw) return pw;
+      } catch (err: any) {
+        loadErrors.push(`createRequire(${installDir}/package.json): ${err?.message || err}`);
+      }
+    }
+
+    // 2. Direct path via PLAYWRIGHT_MODULE_PATH (CJS then ESM)
+    if (customPath && existsSync(customPath)) {
+      const basePkg = join(dirname(dirname(customPath)), 'package.json');
+      try {
+        const req = createRequire(existsSync(basePkg) ? basePkg : join(process.cwd(), 'package.json'));
+        const pw = extractPlaywright(req(customPath));
+        if (pw) return pw;
+      } catch (err: any) {
+        loadErrors.push(`createRequire(${customPath}): ${err?.message || err}`);
       }
       try {
         const entry = statSync(customPath).isDirectory()
           ? join(customPath, 'index.mjs')
           : customPath;
-        const mod = (await import(pathToFileURL(entry).href)) as unknown as PlaywrightModule;
-        if (mod && mod.chromium) return mod;
-      } catch {
-        // fall through
+        if (existsSync(entry)) {
+          const pw = extractPlaywright(await import(pathToFileURL(entry).href));
+          if (pw) return pw;
+        }
+      } catch (err: any) {
+        loadErrors.push(`import(${customPath}): ${err?.message || err}`);
       }
     }
+
+    // 3. Standard local resolution
     try {
       const moduleName = 'playwright';
-      return (await import(moduleName)) as unknown as PlaywrightModule;
-    } catch {
-      return null;
+      const pw = extractPlaywright(await import(moduleName));
+      if (pw) return pw;
+    } catch (err: any) {
+      loadErrors.push(`import('playwright'): ${err?.message || err}`);
     }
+
+    if (requireBrowser && loadErrors.length > 0) {
+      console.error('Playwright load diagnostics:\n  ' + loadErrors.join('\n  '));
+    }
+    return null;
   };
 
   const playwright = await loadPlaywright();
@@ -350,7 +387,7 @@ async function main() {
       const gain = ctx.createGain();
       gain.gain.value = 0.25;
       const muteOut = ctx.createGain();
-      muteOut.gain.value = 0.0; // Silent destination sink while audio thread renders fully
+      muteOut.gain.value = 1e-6; // Near-silent sink (combined with --mute-audio) so Chromium never elides the graph
 
       const node = new AudioWorkletNode(ctx, 'wdf-phase90-processor', {
         numberOfInputs: 1,
@@ -495,6 +532,12 @@ async function main() {
     console.log(`Saved report to ${outPath}`);
 
     if (report.status !== 'pass') {
+      console.error('Failure diagnostics:', JSON.stringify({
+        subpathChecks,
+        offlineWorkletCheck: browserResult.offlineCheck,
+        liveAudioThreadMetrics: browserResult.liveMetrics,
+        errors: report.errors,
+      }, null, 2));
       process.exitCode = 1;
     }
   } finally {

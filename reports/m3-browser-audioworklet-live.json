@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-17T00:37:02.608Z",
+  "generatedAt": "2026-12-17T01:14:00.441Z",
   "status": "pending_playwright_or_browser",
   "workletAsset": "assets/Phase90AudioWorkletProcessor-BZG6cEYP.js",
   "note": "Playwright is not installed in this environment. Install playwright + Chromium (e.g. GitHub Actions browser-audioworklet job) to run live Chromium AudioWorklet audio-thread verification."
