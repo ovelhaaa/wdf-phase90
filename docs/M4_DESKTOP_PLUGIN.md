@@ -23,6 +23,14 @@ Pre-built **Windows x64**, **Linux x64**, and **macOS** bundles are uploaded aut
 
 ## M4.3 Custom Hardware UI & Factory Presets (`760 × 440`)
 
+| Reference Calibration (`CANONICAL`) | Block Resonance (`MUSICAL`) |
+|---|---|
+| ![Reference Calibration](images/plugin-ui-reference.png) | ![Block Resonance](images/plugin-ui-block-resonance.png) |
+
+*Bypassed state (`Subtle Synth`, 2 stages):*
+
+![Bypassed State](images/plugin-ui-bypassed.png)
+
 - **Zero-Dependency C++17 Renderer (`native/plugin/gui/wdf_phase90_gui_renderer.hpp`)**: Anti-aliased 32-bit BGRA software canvas with zero external GUI frameworks (no JUCE, Qt, or Cairo bloat).
 - **MXR Phase 90 Stompbox Hero Column**: Anodized tangerine enclosure with fluted **SPEED** knob (logarithmic taper `0.05–20 Hz`), live pulsing **LFO LED**, digital Hz readout, and metallic **BYPASS** stomp footswitch.
 - **Live LFO Oscilloscope & JFET Telemetry**: Real-time animated LFO sweep curve (reflecting live Duty & Pure Triangle / Curved Analog shape), live playhead marker, instantaneous `V_LFO`, `R_JFET`, notch break frequency (`f_b`), stage count, and segmented **IN / OUT** peak LED meters fed via lock-free `std::atomic<float>` block-rate snapshots.
