@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "4.2.0",
+  "generatedAt": "2026-12-17T01:46:45.571Z",
+  "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+  "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
+  "clapBinaryBytes": 48072,
+  "pluginId": "io.github.ovelhaaa.wdf-phase90",
+  "pluginName": "WDF Phase 90",
+  "pluginVersion": "0.4.2",
+  "clapVersion": "1.2.6",
+  "paramCount": 14,
+  "status": "pass",
+  "stereoBenchmark48k": {
+    "quantumFrames": 128,
+    "avgQuantumMs": 0.031462,
+    "budgetUtilizationPct": 1.1798,
+    "realtimeFactor": 84.76
+  },
+  "checks": [
+    {
+      "name": "extensions_and_stereo_ports",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "audio-ports(stereo,64bit,in-place)+params+state+latency(0)+tail"
+    },
+    {
+      "name": "params_metadata_text_and_flush",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "paramCount=14"
+    },
+    {
+      "name": "parity_44100hz",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "fs=44100Hz f64Err=0.00e+00 f32Err=1.46e-08"
+    },
+    {
+      "name": "parity_48000hz",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "fs=48000Hz f64Err=0.00e+00 f32Err=1.48e-08"
+    },
+    {
+      "name": "parity_96000hz",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "fs=96000Hz f64Err=0.00e+00 f32Err=7.34e-09"
+    },
+    {
+      "name": "parity_192000hz",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "fs=192000Hz f64Err=0.00e+00 f32Err=7.39e-09"
+    },
+    {
+      "name": "sample_accurate_inplace_bypass_stereo_nan",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "exact sample-37 split + in-place + NaN-safe bypass + 90deg stereo"
+    },
+    {
+      "name": "state_save_load_roundtrip",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "bytes=124"
+    }
+  ]
+}

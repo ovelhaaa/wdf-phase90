@@ -33,6 +33,9 @@ jobs:
       - name: Build & verify M4 native C++17 (-fno-exceptions -fno-rtti) parity & throughput
         run: npm run validate:native
 
+      - name: Build & verify M4.2 native CLAP 1.2 stereo desktop plugin conformance & parity
+        run: npm run validate:plugin
+
       - name: Run M1 DSP benchmark & conditioning report
         run: npm run benchmark:dsp
 

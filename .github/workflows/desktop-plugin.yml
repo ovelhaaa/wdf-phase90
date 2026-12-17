@@ -1,0 +1,101 @@
+name: M4.2 Desktop Audio Plugin Build (Windows / Linux / macOS — CLAP + VST3 + AU)
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'native/**'
+      - '.github/workflows/desktop-plugin.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/desktop-plugin.yml'
+  workflow_dispatch:
+
+jobs:
+  build-desktop-plugins:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: Windows-x64
+            build_type: Release
+          - os: ubuntu-latest
+            platform: Linux-x64
+            build_type: Release
+          - os: macos-latest
+            platform: macOS
+            build_type: Release
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux audio/X11 build prerequisites (for clap-wrapper VST3)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libx11-dev
+
+      - name: Configure CMake (CLAP + VST3 via free-audio/clap-wrapper)
+        run: |
+          cmake -S native/plugin -B build-plugin -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DWDF_BUILD_CLAP_WRAPPER=ON -DWDF_BUILD_HOST_TEST=ON
+
+      - name: Build desktop plugin targets & CLAP host test
+        run: |
+          cmake --build build-plugin --config ${{ matrix.build_type }} --parallel
+
+      - name: Verify compiled CLAP binary with native host conformance & parity test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $clapFile = Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" -File | Select-Object -First 1
+          $hostExe = Get-ChildItem -Path build-plugin -Recurse -Filter "wdf_phase90_clap_host_test.exe" -File | Select-Object -First 1
+          if (-not $clapFile) { throw "Built .clap binary not found" }
+          if (-not $hostExe) { throw "Host test executable not found" }
+          Write-Host "Testing Windows CLAP: $($clapFile.FullName)"
+          & $hostExe.FullName $clapFile.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify compiled CLAP binary with native host conformance & parity test (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          CLAP_BIN=$(find build-plugin -type f -name "*.clap" | head -n 1)
+          HOST_BIN=$(find build-plugin -type f -name "wdf_phase90_clap_host_test" | head -n 1)
+          echo "Testing Linux CLAP: ${CLAP_BIN}"
+          "${HOST_BIN}" "${CLAP_BIN}"
+
+      - name: Verify compiled CLAP binary with native host conformance & parity test (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          CLAP_BUNDLE=$(find build-plugin -type d -name "*.clap" | head -n 1)
+          CLAP_BIN=$(find "${CLAP_BUNDLE}/Contents/MacOS" -type f | head -n 1)
+          HOST_BIN=$(find build-plugin -type f -name "wdf_phase90_clap_host_test" | head -n 1)
+          echo "Testing macOS CLAP binary inside bundle: ${CLAP_BIN}"
+          "${HOST_BIN}" "${CLAP_BIN}"
+
+      - name: Stage distributable plugin bundles (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-plugins | Out-Null
+          Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" | Copy-Item -Destination dist-plugins -Recurse -Force
+          Get-ChildItem -Path build-plugin -Recurse -Filter "*.vst3" | Copy-Item -Destination dist-plugins -Recurse -Force
+          Get-ChildItem -Path dist-plugins -Recurse
+
+      - name: Stage distributable plugin bundles (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          mkdir -p dist-plugins
+          find build-plugin \( -name "*.clap" -o -name "*.vst3" -o -name "*.component" \) -maxdepth 5 -exec cp -R {} dist-plugins/ \;
+          ls -la dist-plugins
+
+      - name: Upload ${{ matrix.platform }} Plugin Artifacts (CLAP + VST3)
+        uses: actions/upload-artifact@v4
+        with:
+          name: WDF-Phase-90-${{ matrix.platform }}
+          path: dist-plugins/
+          if-no-files-found: error

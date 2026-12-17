@@ -22,6 +22,7 @@
     "validate:external": "tsx scripts/run-reference-validation.ts --strict-external",
     "validate:toolchains": "tsx scripts/run-external-toolchains.ts",
     "validate:native": "tsx scripts/run-native-cpp-validation.ts",
+    "validate:plugin": "tsx scripts/run-plugin-validation.ts",
     "validate:modulation": "tsx scripts/run-modulation-analysis.ts",
     "validate:all": "tsx scripts/run-validate-all.ts"
   },
