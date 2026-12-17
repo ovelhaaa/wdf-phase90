@@ -38,10 +38,10 @@ using wdf_phase90::MXRPhase90WdfCore;
 using wdf_phase90::WdfStatusCode;
 
 constexpr const char* kPluginId = "io.github.ovelhaaa.wdf-phase90";
-constexpr const char* kPluginName = "WDF Phase 90";
+constexpr const char* kPluginName = "Duna Stereo Phaser";
 constexpr const char* kPluginVendor = "ovelhaaa (DAFx-24 WDF)";
 constexpr const char* kPluginUrl = "https://github.com/ovelhaaa/wdf-phase90";
-constexpr const char* kPluginVersion = "0.4.3";
+constexpr const char* kPluginVersion = "0.5.1";
 constexpr const char* kPluginDescription =
     "Physical Wave Digital Filter MXR Phase 90 (Giampiccolo et al., DAFx-24)";
 
@@ -185,8 +185,7 @@ struct WdfPhase90ClapPlugin {
   // Lock-free Audio -> GUI physics telemetry (updated once per block)
   std::atomic<float> telLfoPhase{0.0f};
   std::atomic<float> telLfoVoltageV{3.25f};
-  std::atomic<float> telRJfetOhms{12000.0f};
-  std::atomic<float> telBreakFreqHz{600.0f};
+  std::atomic<float> telRightVoltage{3.25f};
   std::atomic<float> telPeakIn{0.0f};
   std::atomic<float> telPeakOut{0.0f};
 
@@ -240,28 +239,10 @@ struct WdfPhase90ClapPlugin {
 
   void publishTelemetrySnapshot(double peakIn, double peakOut) noexcept {
     const double phase = cores[0].getLfoPhase();
-    const double duty = audioParams[kParamLfoDuty];
-    const double tri = (phase < duty) ? ((phase / duty) * 2.0 - 1.0)
-                                      : (1.0 - ((phase - duty) / (1.0 - duty)) * 2.0);
-    const double vLfo = audioParams[kParamLfoOffsetV] + audioParams[kParamLfoDepthV] * tri;
-    const double vgs = vLfo - MXRPhase90WdfCore::Vref;
-    const bool smoothJfet = (audioParams[kParamJfetModel] >= 0.5);
-    const double gJfet =
-        smoothJfet
-            ? wdf_phase90::computeJfetConductanceSmoothMusical(
-                  vgs, 0.0, wdf_phase90::kDefaultVp, wdf_phase90::kDefaultIS0,
-                  wdf_phase90::kDefaultLambda)
-            : wdf_phase90::computeJfetConductancePaperReference(
-                  vgs, 0.0, wdf_phase90::kDefaultVp, wdf_phase90::kDefaultIS0,
-                  wdf_phase90::kDefaultLambda);
-    const double rJfet = 1.0 / (gJfet > 1e-9 ? gJfet : 1e-9);
-    const double rEff = (MXRPhase90WdfCore::R5 * rJfet) / (MXRPhase90WdfCore::R5 + rJfet);
-    const double fBreak = 1.0 / (2.0 * wdf_phase90::kPi * rEff * MXRPhase90WdfCore::C2);
-
+    const double vLfo = cores[0].getLfoVoltage();
+    telRightVoltage.store(static_cast<float>(cores[1].getLfoVoltage()), std::memory_order_relaxed);
     telLfoPhase.store(static_cast<float>(phase), std::memory_order_relaxed);
     telLfoVoltageV.store(static_cast<float>(vLfo), std::memory_order_relaxed);
-    telRJfetOhms.store(static_cast<float>(rJfet), std::memory_order_relaxed);
-    telBreakFreqHz.store(static_cast<float>(fBreak), std::memory_order_relaxed);
     telPeakIn.store(static_cast<float>(peakIn), std::memory_order_relaxed);
     telPeakOut.store(static_cast<float>(peakOut), std::memory_order_relaxed);
   }
@@ -468,8 +449,7 @@ void guiGetTelemetry(void* ctx, wdf_phase90_gui::GuiTelemetry* out) noexcept {
   if (!p || !out) return;
   out->lfoPhase = p->telLfoPhase.load(std::memory_order_relaxed);
   out->lfoVoltageV = p->telLfoVoltageV.load(std::memory_order_relaxed);
-  out->rJfetOhms = p->telRJfetOhms.load(std::memory_order_relaxed);
-  out->breakFreqHz = p->telBreakFreqHz.load(std::memory_order_relaxed);
+  out->rightVoltageV = p->telRightVoltage.load(std::memory_order_relaxed);
   out->peakIn = p->telPeakIn.load(std::memory_order_relaxed);
   out->peakOut = p->telPeakOut.load(std::memory_order_relaxed);
   out->sampleRate = static_cast<float>(p->sampleRate);

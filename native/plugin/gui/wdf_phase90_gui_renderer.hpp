@@ -1,23 +1,7 @@
 #pragma once
-/**
- * M4.3 Pure C++17 Anti-Aliased Software UI Renderer & Interaction Engine
- *
- * Renders the custom hardware-inspired WDF Phase 90 faceplate (760 x 440 logical px)
- * into a 32-bit BGRA framebuffer (`0xAARRGGBB` little-endian = bytes [B, G, R, A])
- * with zero third-party GUI dependencies, zero audio-thread locks, and strict
- * `-fno-exceptions -fno-rtti -Wall -Wextra -Werror` / MSVC `/W4` compatibility.
- *
- * Features:
- *   - Classic anodized MXR Phase 90 tangerine stompbox column with hero SPEED knob,
- *     pulsing live LFO LED, and brushed metallic BYPASS stomp footswitch
- *   - Live laboratory oscilloscope displaying real-time LFO sweep waveform, phase cursor,
- *     instantaneous V_LFO, R_JFET, all-pass break frequency, and IN/OUT peak LED meters
- *   - 7 precision secondary rotary controls (Bias, Depth, Duty, Feedback, Spread, Stereo, Mix)
- *   - 4 tactile switch groups (JFET Model, LFO Shape, Stages 1-4, Analog Warmth) + Profile switch
- *   - 10 built-in factory presets matching `M2_MUSICAL_PRESETS` (`<` / Name / `>`)
- *   - Smooth vertical knob drag, Shift fine-adjust, mouse wheel, and double-click reset
- */
-
+// Duna Stereo Phaser — shared software faceplate for Win32, X11 and Cocoa.
+#include <initializer_list>
+#include "../../cpp/wdf_phase90_core.hpp"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -193,7 +177,7 @@ class WdfPhase90GuiRenderer {
   int32_t activePresetIndex() const noexcept { return activePresetIndex_; }
 
   // -------------------------------------------------------------------------
-  // Pointer Interaction API (Logical Coordinates [0..760] x [0..440])
+  // Pointer Interaction API (Logical Coordinates [0..960] x [0..500])
   // -------------------------------------------------------------------------
 
   void onMouseMove(float x, float y, bool shiftDown) noexcept {
@@ -226,23 +210,17 @@ class WdfPhase90GuiRenderer {
 
     // 2. Profile segmented switch (Paper Ref vs Vintage Musical)
     if (rectProfilePaper_.contains(x, y)) {
-      emitDiscreteClick(kGuiParamProfile, 0.0);
+      selectVoicing(false);
       return;
     }
     if (rectProfileVintage_.contains(x, y)) {
-      emitDiscreteClick(kGuiParamProfile, 1.0);
+      selectVoicing(true);
       return;
     }
 
-    // 3. Stomp Bypass footswitch
-    {
-      const float dx = x - footswitchCx_;
-      const float dy = y - footswitchCy_;
-      if (dx * dx + dy * dy <= (footswitchR_ + 8.0f) * (footswitchR_ + 8.0f)) {
-        const double cur = queryParam(kGuiParamBypass);
-        emitDiscreteClick(kGuiParamBypass, cur >= 0.5 ? 0.0 : 1.0);
-        return;
-      }
+    if (bypassKey_.contains(x,y)) {
+      emitDiscreteClick(kGuiParamBypass, queryParam(kGuiParamBypass) >= 0.5 ? 0.0 : 1.0);
+      return;
     }
 
     // 4. Knobs (double-click resets to default; single-click starts gesture drag)
@@ -364,68 +342,41 @@ class WdfPhase90GuiRenderer {
 
     const bool bypassed = (p[kGuiParamBypass] >= 0.5);
 
-    // 1. Outer Studio Anodized Chassis Background
-    fillVerticalGradient(0, 0, kLogicalWidth, kLogicalHeight,
-                         detail::makeColor(24, 28, 36), detail::makeColor(16, 19, 25));
-    strokeRoundedRect(1.0f, 1.0f, static_cast<float>(kLogicalWidth) - 2.0f,
-                      static_cast<float>(kLogicalHeight) - 2.0f, 8.0f,
-                      detail::makeColor(52, 60, 74));
-
-    // 2. Top Header Bar
-    drawHeaderBar(p);
-
-    // 3. Left Classic MXR Phase 90 Tangerine Stompbox Column
-    drawStompboxColumn(p, tel, bypassed);
-
-    // 4. Right Top: Live LFO Oscilloscope & JFET Telemetry Display
-    drawTelemetryScope(p, tel, bypassed);
-
-    // 5. Right Middle: 7 Precision Rotary Knobs Deck
-    drawSecondaryKnobsDeck(p);
-
-    // 6. Right Bottom: Circuit & Analog Mod Switch Bay
-    drawSwitchBay(p);
+    drawPanel(p,tel,bypassed);
   }
 
  private:
+  // Send the voicing as explicit gestures, so the host sees all changed values.
+  void selectVoicing(bool vintage) noexcept {
+    emitDiscreteClick(kGuiParamProfile, vintage);
+    emitDiscreteClick(kGuiParamJfetModel, vintage);
+    emitDiscreteClick(kGuiParamLfoShape, vintage);
+    emitDiscreteClick(kGuiParamJfetSpread, vintage ? 0.03 : 0.0);
+    emitDiscreteClick(kGuiParamAnalogWarmth, vintage);
+  }
+
   void initLayout() noexcept {
-    rectPresetPrev_ = {274.0f, 12.0f, 28.0f, 30.0f};
-    rectPresetCenter_ = {305.0f, 12.0f, 244.0f, 30.0f};
-    rectPresetNext_ = {552.0f, 12.0f, 28.0f, 30.0f};
-    rectProfilePaper_ = {596.0f, 12.0f, 74.0f, 30.0f};
-    rectProfileVintage_ = {670.0f, 12.0f, 74.0f, 30.0f};
+    rectPresetPrev_ = {239,17,34,30};
+    rectPresetCenter_ = {273,17,230,30};
+    rectPresetNext_ = {503,17,34,30};
+    rectProfilePaper_ = {232,405,57,36};
+    rectProfileVintage_ = {289,405,57,36};
+    rectJfetPaper_ = {352,405,57,36};
+    rectJfetSmooth_ = {409,405,57,36};
+    rectShapeTri_ = {592,270,57,36};
+    rectShapeCurved_ = {649,270,57,36};
+    rectWarmthOff_ = {836,405,53,36};
+    rectWarmthOn_ = {889,405,53,36};
+    for (uint32_t i=0;i<4;++i) rectStages_[i]={477+26.0f*i,405,26,36};
 
-    footswitchCx_ = 125.0f;
-    footswitchCy_ = 354.0f;
-    footswitchR_ = 27.0f;
-
-    // Hero Speed knob + 7 secondary knobs
-    knobs_[0] = {kGuiParamSpeedHz, "SPEED", 125.0f, 194.0f, 48.0f, 0.05, 20.0, 2.0, true, true};
-
-    const float deckStartX = 285.0f;
-    const float deckStepX = 70.3f;
-    const float deckCy = 259.0f;
-    knobs_[1] = {kGuiParamLfoOffsetV, "BIAS", deckStartX + 0.0f * deckStepX, deckCy, 21.0f, 2.80, 3.70, 3.25, false, false};
-    knobs_[2] = {kGuiParamLfoDepthV, "DEPTH", deckStartX + 1.0f * deckStepX, deckCy, 21.0f, 0.00, 0.50, 0.15, false, false};
-    knobs_[3] = {kGuiParamLfoDuty, "DUTY", deckStartX + 2.0f * deckStepX, deckCy, 21.0f, 0.10, 0.90, 0.65, false, false};
-    knobs_[4] = {kGuiParamFeedback, "FDBK", deckStartX + 3.0f * deckStepX, deckCy, 21.0f, 0.00, 0.90, 0.00, false, false};
-    knobs_[5] = {kGuiParamJfetSpread, "SPREAD", deckStartX + 4.0f * deckStepX, deckCy, 21.0f, 0.00, 0.15, 0.00, false, false};
-    knobs_[6] = {kGuiParamStereoPhaseDeg, "STEREO", deckStartX + 5.0f * deckStepX, deckCy, 21.0f, 0.00, 180.0, 0.00, false, false};
-    knobs_[7] = {kGuiParamMix, "MIX", deckStartX + 6.0f * deckStepX, deckCy, 21.0f, 0.00, 1.00, 1.00, false, false};
-
-    // Lower switch bay rectangles
-    rectJfetPaper_ = {262.0f, 368.0f, 66.0f, 36.0f};
-    rectJfetSmooth_ = {328.0f, 368.0f, 66.0f, 36.0f};
-
-    rectShapeTri_ = {408.0f, 368.0f, 60.0f, 36.0f};
-    rectShapeCurved_ = {468.0f, 368.0f, 60.0f, 36.0f};
-
-    for (uint32_t s = 0; s < 4u; ++s) {
-      rectStages_[s] = {542.0f + static_cast<float>(s) * 26.0f, 368.0f, 26.0f, 36.0f};
-    }
-
-    rectWarmthOff_ = {660.0f, 368.0f, 36.0f, 36.0f};
-    rectWarmthOn_ = {696.0f, 368.0f, 36.0f, 36.0f};
+    knobs_[0] = {kGuiParamSpeedHz, "SPEED", 112, 258, 68, 0.05, 20.0, 2.0, true, true};
+    knobs_[1] = {kGuiParamLfoOffsetV, "BIAS", 289, 285, 29, 2.80, 3.70, 3.25, false, false};
+    knobs_[2] = {kGuiParamLfoDepthV, "DEPTH", 409, 285, 29, 0.00, 0.50, 0.15, false, false};
+    knobs_[3] = {kGuiParamLfoDuty, "DUTY", 529, 285, 29, 0.10, 0.90, 0.65, false, false};
+    knobs_[4] = {kGuiParamFeedback, "FEEDBACK", 649, 420, 29, 0.00, 0.90, 0.00, false, false};
+    knobs_[5] = {kGuiParamJfetSpread, "SPREAD", 769, 420, 29, 0.00, 0.15, 0.00, false, false};
+    knobs_[6] = {kGuiParamStereoPhaseDeg, "STEREO", 769, 285, 29, 0.00, 180.0, 0.00, false, false};
+    knobs_[7] = {kGuiParamMix, "MIX", 889, 285, 29, 0.00, 1.00, 1.00, false, false};
   }
 
   double queryParam(uint32_t paramId) const noexcept {
@@ -492,6 +443,8 @@ class WdfPhase90GuiRenderer {
           std::fabs(p[kGuiParamStages] - pr.stages) < 0.1 &&
           std::fabs(p[kGuiParamFeedback] - pr.feedback) < 5e-3 &&
           std::fabs(p[kGuiParamJfetSpread] - pr.jfetSpread) < 2e-3 &&
+          std::fabs(p[kGuiParamMix] - pr.mix) < 1e-4 &&
+          std::fabs(p[kGuiParamStereoPhaseDeg] - pr.stereoPhaseDeg) < 1e-3 &&
           std::fabs(p[kGuiParamAnalogWarmth] - pr.analogWarmth) < 0.1) {
         return static_cast<int32_t>(i);
       }
@@ -503,263 +456,182 @@ class WdfPhase90GuiRenderer {
   // High-Level Section Painters
   // -------------------------------------------------------------------------
 
-  void drawHeaderBar(const double p[kGuiParamCount]) noexcept {
-    fillVerticalGradient(0, 0, kLogicalWidth, 54,
-                         detail::makeColor(32, 37, 48), detail::makeColor(22, 26, 34));
-    // Crisp MXR orange hairline separator
-    fillRect(0, 53, kLogicalWidth, 2, detail::makeColor(234, 88, 12));
+  static constexpr uint32_t ink=0xff201e1a, cream=0xfff9edd6, fire=0xffff701e;
+  static constexpr int points=172, trails=14;
+  float history_[trails][points]{};
+  int head_=0, count_=0;
 
-    // Brand Title + DAFx-24 badge
-    drawText(18.0f, 15.0f, "WDF PHASE 90", 2, detail::makeColor(244, 246, 250));
-    fillRoundedRect(172.0f, 17.0f, 64.0f, 19.0f, 4.0f, detail::makeColor(234, 88, 12));
-    drawTextCentered(204.0f, 23.0f, "DAFX-24", 1, detail::makeColor(18, 18, 22));
-    drawText(18.0f, 37.0f, "WAVE DIGITAL PHASER", 1, detail::makeColor(138, 148, 166));
-
-    // Preset bar (< | Name + Badge | >)
-    drawButtonRect(rectPresetPrev_, "<", false, detail::makeColor(40, 47, 60));
-    drawButtonRect(rectPresetNext_, ">", false, detail::makeColor(40, 47, 60));
-
-    fillRoundedRect(rectPresetCenter_.x, rectPresetCenter_.y, rectPresetCenter_.w,
-                    rectPresetCenter_.h, 5.0f, detail::makeColor(15, 19, 26));
-    strokeRoundedRect(rectPresetCenter_.x, rectPresetCenter_.y, rectPresetCenter_.w,
-                      rectPresetCenter_.h, 5.0f, detail::makeColor(60, 70, 88));
-
-    if (activePresetIndex_ >= 0 && activePresetIndex_ < static_cast<int32_t>(kFactoryPresetCount)) {
-      const FactoryPreset& pr = kFactoryPresets[activePresetIndex_];
-      char idxBuf[8];
-      std::snprintf(idxBuf, sizeof(idxBuf), "%02d", activePresetIndex_ + 1);
-      drawText(rectPresetCenter_.x + 8.0f, rectPresetCenter_.y + 11.0f, idxBuf, 1,
-               detail::makeColor(245, 130, 45));
-      drawText(rectPresetCenter_.x + 26.0f, rectPresetCenter_.y + 11.0f, pr.name, 1,
-               detail::makeColor(235, 240, 248));
-      const uint32_t badgeCol = pr.isCanonical ? detail::makeColor(234, 88, 12)
-                                               : detail::makeColor(34, 152, 168);
-      fillRoundedRect(rectPresetCenter_.x + rectPresetCenter_.w - 64.0f,
-                      rectPresetCenter_.y + 7.0f, 58.0f, 16.0f, 3.0f, badgeCol);
-      drawTextCentered(rectPresetCenter_.x + rectPresetCenter_.w - 35.0f,
-                       rectPresetCenter_.y + 12.0f, pr.badge, 1, detail::makeColor(12, 15, 20));
-    } else {
-      drawText(rectPresetCenter_.x + 10.0f, rectPresetCenter_.y + 11.0f, "CUSTOM CIRCUIT", 1,
-               detail::makeColor(230, 236, 244));
-      fillRoundedRect(rectPresetCenter_.x + rectPresetCenter_.w - 58.0f,
-                      rectPresetCenter_.y + 7.0f, 52.0f, 16.0f, 3.0f, detail::makeColor(86, 98, 118));
-      drawTextCentered(rectPresetCenter_.x + rectPresetCenter_.w - 32.0f,
-                       rectPresetCenter_.y + 12.0f, "EDITED", 1, detail::makeColor(235, 240, 248));
+  // Magnitude of the ideal dry + cascaded all-pass sum at frozen gate voltage.
+  // This is the modulation shape, not an FFT of the nonlinear output.
+  void response(float* dst, const double* p, double volts, double fs) noexcept {
+    using namespace wdf_phase90;
+    double tau[4]{};
+    const int n=static_cast<int>(detail::clampD(p[kGuiParamStages],1,4));
+    for(int i=0;i<n;i++){
+      const double d=MXRPhase90WdfCore::kDeltas[i]*p[kGuiParamJfetSpread];
+      const double vp=kDefaultVp*(1+d), is=kDefaultIS0*(1-d);
+      const double gate=volts-MXRPhase90WdfCore::Vref;
+      const double g=p[kGuiParamJfetModel]<0.5
+        ? computeJfetConductancePaperReference(gate,0.0,vp,is,kDefaultLambda)
+        : computeJfetConductanceSmoothMusical(gate,0.0,vp,is,kDefaultLambda);
+      tau[i]=2*fs*MXRPhase90WdfCore::C2/(g+1/MXRPhase90WdfCore::R5);
     }
-
-    // Profile segmented switch (PAPER / VINTAGE)
-    const bool isVintage = (p[kGuiParamProfile] >= 0.5);
-    drawSegmentedButton(rectProfilePaper_, "PAPER", !isVintage, true, false,
-                        detail::makeColor(234, 88, 12));
-    drawSegmentedButton(rectProfileVintage_, "VINTAGE", isVintage, false, true,
-                        detail::makeColor(234, 88, 12));
+    for(int j=0;j<points;j++){
+      const double hz=100*std::pow(100.,j/double(points-1));
+      const double f=std::tan(kPi*hz/fs);
+      double angle=0;
+      for(int i=0;i<n;i++) angle+=std::atan(f*tau[i]);
+      dst[j]=static_cast<float>(1-std::fabs(std::cos(angle)));
+    }
   }
 
-  void drawStompboxColumn(const double p[kGuiParamCount],
-                          const GuiTelemetry& tel,
-                          bool bypassed) noexcept {
-    // Classic anodized MXR Phase 90 orange enclosure
-    const float sx = 16.0f, sy = 66.0f, sw = 218.0f, sh = 358.0f;
-    fillRoundedRectGradient(sx, sy, sw, sh, 10.0f,
-                            bypassed ? detail::makeColor(156, 68, 24) : detail::makeColor(242, 102, 24),
-                            bypassed ? detail::makeColor(118, 48, 16) : detail::makeColor(198, 66, 8));
-    strokeRoundedRect(sx, sy, sw, sh, 10.0f, detail::makeColor(255, 160, 88));
-    strokeRoundedRect(sx - 1.0f, sy - 1.0f, sw + 2.0f, sh + 2.0f, 11.0f, detail::makeColor(12, 14, 18));
+  void trace(const float* curve,float y,float width,uint32_t color) noexcept {
+    for(int j=1;j<points;j++)
+      drawLineAA(243+4.f*j,y+curve[j-1]*76,247+4.f*j,y+curve[j]*76,width,color);
+  }
 
-    // Corner enclosure rivets
-    const float screwOff = 12.0f;
-    drawScrew(sx + screwOff, sy + screwOff);
-    drawScrew(sx + sw - screwOff, sy + screwOff);
-    drawScrew(sx + screwOff, sy + sh - screwOff);
-    drawScrew(sx + sw - screwOff, sy + sh - screwOff);
+  void display(const double* p,const GuiTelemetry& t,bool bypass) noexcept {
+    fillRoundedRectGradient(225,10,725,201,12,0xff443930,0xff0f0e0c);
+    fillRoundedRectGradient(230,15,715,191,8,0xff110f0c,0xff24160e);
+    for(int y=58;y<=178;y+=24) fillRect(241,y,693,1,0xff402719);
+    const int ticks[]={100,200,500,1000,2000,5000,10000};
+    const char* names[]={"100","200","500","1K","2K","5K","10K"};
+    for(int i=0;i<7;i++){
+      const int x=247+int(342*std::log10(ticks[i]/100.)+0.5);
+      fillRect(x,51,1,129,0xff51311b);
+      drawTextCentered(float(x),188,names[i],1,0xffe8b785);
+    }
+    const double fs=t.sampleRate>20000?t.sampleRate:48000;
+    head_=(head_+1)%trails;
+    if(count_<trails) ++count_;
+    response(history_[head_],p,t.lfoVoltageV,fs);
+    for(int i=count_-1;i>0;i--)
+      trace(history_[(head_+trails-i)%trails],99-i*3.35f,1,
+            detail::lerpColor(0xff27160e,0xffea6516,1-i/float(trails)));
+    if(p[kGuiParamStereoPhaseDeg]>0){
+      float right[points];
+      response(right,p,t.rightVoltageV,fs);
+      trace(right,99,1.3f,0xffffe5ad);
+    }
+    trace(history_[head_],99,2.4f,fire);
+    trace(history_[head_],99,1,0xffffbe57);
+    drawText(249,28,"<",2,fire);
+    drawText(514,28,">",2,fire);
+    drawTextCentered(388,30,activePresetIndex_>=0?kFactoryPresets[activePresetIndex_].name:"CUSTOM",1,cream);
+    drawText(569,30,bypass?"BYPASS":p[kGuiParamStereoPhaseDeg]>0?"EST SWEEP L / R":"EST SWEEP",1,fire);
+    for(int i=0;i<2;i++){
+      drawText(772,24+i*12,i?"OUT":"IN",1,cream);
+      const float peak=i?smoothPeakOut_:smoothPeakIn_;
+      for(int j=0;j<22;j++)
+        fillRect(800+j*6,24+i*12,4,6,peak*22>j?(j>19?0xffff4412:0xffffa13f):0xff493120);
+    }
+  }
 
-    // Classic dark ink faceplate typography
-    drawTextCentered(125.0f, 80.0f, "SPEED", 2, detail::makeColor(28, 18, 12));
-
-    // Live pulsing LFO LED
-    const float lfoBias = static_cast<float>(p[kGuiParamLfoOffsetV]);
-    const float lfoAmp = static_cast<float>(p[kGuiParamLfoDepthV]);
-    float ledIntensity = 0.0f;
-    if (!bypassed) {
-      if (lfoAmp > 1e-4f) {
-        ledIntensity = detail::clampF(0.5f + 0.5f * ((tel.lfoVoltageV - lfoBias) / lfoAmp), 0.12f, 1.0f);
-      } else {
-        ledIntensity = 0.75f;
+  void logo() noexcept {
+    // Custom geometric lower-case wordmark.
+    for(int i=0;i<3;i++){
+      for(int j=0;j<64;j++){
+        const float a=j/64.f;
+        const float x=95+8*i+j*1.55f;
+        const float y=56-10*i-13*std::sin(a*4.7f-0.7f);
+        drawDiscAA(x,y,4*std::sin(a*detail::kPiF),0xffed6018);
       }
     }
-    drawLfoLed(125.0f, 114.0f, ledIntensity, bypassed);
-
-    // Hero fluted stompbox SPEED knob
-    drawKnob(knobs_[0], p[kGuiParamSpeedHz], hoverKnob_ == 0 || dragKnob_ == 0);
-
-    // Digital Hz readout window beneath Speed knob
-    fillRoundedRect(65.0f, 263.0f, 120.0f, 24.0f, 5.0f, detail::makeColor(24, 18, 15));
-    strokeRoundedRect(65.0f, 263.0f, 120.0f, 24.0f, 5.0f, detail::makeColor(120, 48, 14));
-    char speedBuf[32];
-    std::snprintf(speedBuf, sizeof(speedBuf), "%.2f HZ", p[kGuiParamSpeedHz]);
-    drawTextCentered(125.0f, 271.0f, speedBuf, 1, detail::makeColor(255, 198, 142));
-
-    // Classic stompbox horizontal accent line
-    fillRect(42, 302, 166, 2, detail::makeColor(46, 24, 14));
-
-    // Metallic stomp footswitch (BYPASS)
-    drawFootswitch(footswitchCx_, footswitchCy_, footswitchR_, bypassed);
-    drawTextCentered(125.0f, 396.0f, bypassed ? "BYPASSED" : "ENGAGED", 1,
-                     bypassed ? detail::makeColor(240, 218, 198) : detail::makeColor(30, 18, 12));
-  }
-
-  void drawTelemetryScope(const double p[kGuiParamCount],
-                          const GuiTelemetry& tel,
-                          bool bypassed) noexcept {
-    const float bx = 248.0f, by = 66.0f, bw = 496.0f, bh = 118.0f;
-    fillRoundedRect(bx, by, bw, bh, 8.0f, detail::makeColor(13, 17, 24));
-    strokeRoundedRect(bx, by, bw, bh, 8.0f, detail::makeColor(48, 58, 76));
-
-    // Micro header inside oscilloscope screen
-    drawText(bx + 12.0f, by + 9.0f, "LFO SWEEP & JFET TELEMETRY", 1, detail::makeColor(134, 152, 178));
-    if (activePresetIndex_ >= 0 && activePresetIndex_ < static_cast<int32_t>(kFactoryPresetCount)) {
-      drawTextRight(bx + bw - 12.0f, by + 9.0f, kFactoryPresets[activePresetIndex_].subtitle, 1,
-                    detail::makeColor(92, 108, 132));
+    for(float x : {42.f,183.f}){
+      drawDiscAA(x,95,22,ink);
+      drawDiscAA(x,95,9,0xfff7ead5);
+      fillRoundedRect(x+9,x<100?54:89,13,x<100?48:28,2,ink);
     }
-
-    // Left waveform screen
-    const float gx = bx + 12.0f, gy = by + 25.0f, gw = 250.0f, gh = 81.0f;
-    fillRoundedRect(gx, gy, gw, gh, 4.0f, detail::makeColor(9, 12, 18));
-    strokeRoundedRect(gx, gy, gw, gh, 4.0f, detail::makeColor(30, 40, 56));
-
-    // Gridlines
-    for (int i = 1; i < 4; ++i) {
-      const int xLine = static_cast<int>(gx + gw * (static_cast<float>(i) / 4.0f));
-      fillRect(xLine, static_cast<int>(gy) + 2, 1, static_cast<int>(gh) - 4, detail::makeColor(22, 30, 44));
-    }
-    fillRect(static_cast<int>(gx) + 2, static_cast<int>(gy + gh * 0.5f), static_cast<int>(gw) - 4, 1,
-             detail::makeColor(28, 38, 54));
-
-    // Evaluate one full LFO period reflecting live Duty & Shape (Pure Triangle vs Curved Analog)
-    const float duty = static_cast<float>(detail::clampD(p[kGuiParamLfoDuty], 0.10, 0.90));
-    const bool curved = (p[kGuiParamLfoShape] >= 0.5);
-    const float depthRatio = static_cast<float>(detail::clampD(p[kGuiParamLfoDepthV] / 0.25, 0.05, 1.0));
-    constexpr int kSamples = 120;
-    float curveY[kSamples];
-    float smoothed = -1.0f;
-    // Warm up 1-pole filter for cyclic continuity in curved mode
-    for (int pass = 0; pass < (curved ? 2 : 1); ++pass) {
-      for (int i = 0; i < kSamples; ++i) {
-        const float ph = static_cast<float>(i) / static_cast<float>(kSamples);
-        const float tri = (ph < duty) ? ((ph / duty) * 2.0f - 1.0f)
-                                      : (1.0f - ((ph - duty) / (1.0f - duty)) * 2.0f);
-        if (curved) {
-          smoothed += 0.16f * (tri - smoothed);
-          curveY[i] = smoothed;
-        } else {
-          curveY[i] = tri;
-        }
-      }
-    }
-
-    const uint32_t traceColor = bypassed ? detail::makeColor(110, 118, 132)
-                                         : detail::makeColor(255, 128, 38);
-    const uint32_t glowColor = bypassed ? detail::makeColor(60, 68, 80)
-                                        : detail::makeColor(145, 58, 14);
-    for (int i = 0; i < kSamples - 1; ++i) {
-      const float x0 = gx + 6.0f + (gw - 12.0f) * (static_cast<float>(i) / static_cast<float>(kSamples - 1));
-      const float x1 = gx + 6.0f + (gw - 12.0f) * (static_cast<float>(i + 1) / static_cast<float>(kSamples - 1));
-      const float y0 = gy + gh * 0.5f - curveY[i] * (gh * 0.36f * depthRatio);
-      const float y1 = gy + gh * 0.5f - curveY[i + 1] * (gh * 0.36f * depthRatio);
-      drawLineAA(x0, y0, x1, y1, 2.2f, glowColor);
-      drawLineAA(x0, y0, x1, y1, 1.15f, traceColor);
-    }
-
-    // Live LFO playhead dot
-    const float phase = detail::clampF(tel.lfoPhase - std::floor(tel.lfoPhase), 0.0f, 0.9999f);
-    const int pIdx = static_cast<int>(phase * static_cast<float>(kSamples - 1));
-    const float dotX = gx + 6.0f + (gw - 12.0f) * phase;
-    const float dotY = gy + gh * 0.5f - curveY[pIdx] * (gh * 0.36f * depthRatio);
-    fillRect(static_cast<int>(dotX), static_cast<int>(gy) + 2, 1, static_cast<int>(gh) - 4,
-             detail::makeColor(80, 110, 148));
-    drawGlowDisc(dotX, dotY, 7.5f, bypassed ? detail::makeColor(140, 150, 165) : detail::makeColor(255, 140, 42), 0.55f);
-    drawDiscAA(dotX, dotY, 3.2f, detail::makeColor(255, 245, 232));
-
-    // Right Telemetry Metric Cards (2x2) + Stereo IN/OUT Peak Meters
-    const float tx = gx + gw + 10.0f;
-    const float tw = 104.0f;
-    const float th = 27.0f;
-
-    char vBuf[24], rBuf[24], fBuf[24], sBuf[24];
-    std::snprintf(vBuf, sizeof(vBuf), "%.2f V", static_cast<double>(tel.lfoVoltageV));
-    if (tel.rJfetOhms >= 1000.0f) {
-      std::snprintf(rBuf, sizeof(rBuf), "%.1f K", static_cast<double>(tel.rJfetOhms * 0.001f));
-    } else {
-      std::snprintf(rBuf, sizeof(rBuf), "%.0f R", static_cast<double>(tel.rJfetOhms));
-    }
-    if (tel.breakFreqHz >= 1000.0f) {
-      std::snprintf(fBuf, sizeof(fBuf), "%.2f KHZ", static_cast<double>(tel.breakFreqHz * 0.001f));
-    } else {
-      std::snprintf(fBuf, sizeof(fBuf), "%.0f HZ", static_cast<double>(tel.breakFreqHz));
-    }
-    std::snprintf(sBuf, sizeof(sBuf), "%d STG", static_cast<int>(p[kGuiParamStages] + 0.5));
-
-    drawMetricCell(tx, gy, tw, th, "V_LFO", vBuf, detail::makeColor(255, 168, 76));
-    drawMetricCell(tx + tw + 6.0f, gy, tw, th, "R_JFET", rBuf, detail::makeColor(92, 212, 226));
-    drawMetricCell(tx, gy + th + 4.0f, tw, th, "NOTCH", fBuf, detail::makeColor(246, 226, 128));
-    drawMetricCell(tx + tw + 6.0f, gy + th + 4.0f, tw, th, "CASCADE", sBuf, detail::makeColor(178, 224, 148));
-
-    // Compact horizontal IN / OUT Peak Meters
-    const float meterY = gy + 2.0f * (th + 4.0f) + 2.0f;
-    drawLevelMeter(tx, meterY, 214.0f, 7.0f, "IN", smoothPeakIn_);
-    drawLevelMeter(tx, meterY + 10.0f, 214.0f, 7.0f, "OUT", smoothPeakOut_);
-  }
-
-  void drawSecondaryKnobsDeck(const double p[kGuiParamCount]) noexcept {
-    const float dx = 248.0f, dy = 194.0f, dw = 496.0f, dh = 130.0f;
-    fillRoundedRectGradient(dx, dy, dw, dh, 8.0f,
-                            detail::makeColor(30, 35, 45), detail::makeColor(24, 28, 36));
-    strokeRoundedRect(dx, dy, dw, dh, 8.0f, detail::makeColor(48, 56, 70));
-    drawText(dx + 12.0f, dy + 8.0f, "LFO & ANALOG CIRCUIT CONTROLS", 1, detail::makeColor(124, 136, 158));
-    drawTextRight(dx + dw - 12.0f, dy + 8.0f, "DBL-CLICK RESET / SHIFT FINE", 1, detail::makeColor(86, 98, 118));
-
-    for (uint32_t i = 1u; i < kKnobCount; ++i) {
-      const KnobSpec& k = knobs_[i];
-      drawTextCentered(k.cx, dy + 24.0f, k.label, 1, detail::makeColor(194, 204, 220));
-      drawKnob(k, p[k.paramId], hoverKnob_ == static_cast<int32_t>(i) || dragKnob_ == static_cast<int32_t>(i));
-
-      char valBuf[24];
-      formatKnobValue(k.paramId, p[k.paramId], valBuf, sizeof(valBuf));
-      drawTextCentered(k.cx, k.cy + k.radius + 13.0f, valBuf, 1, detail::makeColor(242, 168, 96));
+    drawDiscAA(89,95,22,ink);
+    drawDiscAA(89,95,9,0xfff7ead5);
+    fillRect(80,72,18,23,0xfff7ead5);
+    fillRect(67,73,13,23,ink); fillRect(98,73,13,23,ink);
+    drawDiscAA(136,95,22,ink);
+    drawDiscAA(136,95,9,0xfff7ead5);
+    fillRect(114,95,13,22,ink); fillRect(145,95,13,22,ink);
+    fillRect(127,95,18,23,0xfff7ead5);
+    const char* name="STEREO PHASER";
+    for(int i=0;name[i];i++){
+      char c[2]={name[i],0};
+      drawText(25+14*i,132,c,1,ink);
     }
   }
 
-  void drawSwitchBay(const double p[kGuiParamCount]) noexcept {
-    const float sx = 248.0f, sy = 334.0f, sw = 496.0f, sh = 90.0f;
-    fillRoundedRectGradient(sx, sy, sw, sh, 8.0f,
-                            detail::makeColor(28, 33, 42), detail::makeColor(22, 26, 34));
-    strokeRoundedRect(sx, sy, sw, sh, 8.0f, detail::makeColor(48, 56, 70));
-
-    // Group labels
-    drawTextCentered(328.0f, sy + 14.0f, "JFET MODEL", 1, detail::makeColor(138, 150, 172));
-    drawTextCentered(468.0f, sy + 14.0f, "LFO SHAPE", 1, detail::makeColor(138, 150, 172));
-    drawTextCentered(594.0f, sy + 14.0f, "STAGES", 1, detail::makeColor(138, 150, 172));
-    drawTextCentered(696.0f, sy + 14.0f, "WARMTH", 1, detail::makeColor(138, 150, 172));
-
-    const bool smoothJfet = (p[kGuiParamJfetModel] >= 0.5);
-    drawSegmentedButton(rectJfetPaper_, "2N5952", !smoothJfet, true, false, detail::makeColor(234, 88, 12));
-    drawSegmentedButton(rectJfetSmooth_, "SMOOTH", smoothJfet, false, true, detail::makeColor(34, 152, 168));
-
-    const bool curvedLfo = (p[kGuiParamLfoShape] >= 0.5);
-    drawSegmentedButton(rectShapeTri_, "TRI", !curvedLfo, true, false, detail::makeColor(234, 88, 12));
-    drawSegmentedButton(rectShapeCurved_, "CURVED", curvedLfo, false, true, detail::makeColor(34, 152, 168));
-
-    const int activeStages = static_cast<int>(p[kGuiParamStages] + 0.5);
-    for (uint32_t s = 0; s < 4u; ++s) {
-      char lbl[4];
-      std::snprintf(lbl, sizeof(lbl), "%u", s + 1u);
-      drawSegmentedButton(rectStages_[s], lbl, activeStages == static_cast<int>(s + 1u),
-                          s == 0u, s == 3u, detail::makeColor(234, 88, 12));
+  void dial(const KnobSpec& k,double value,bool hover) noexcept {
+    const float x=k.cx,y=k.cy,r=k.radius;
+    const bool hero=k.isHero, orange=k.paramId==kGuiParamMix;
+    const int steps=hero?40:10;
+    for(int i=0;i<=steps;i++){
+      const float a=(.75f+1.5f*i/steps)*detail::kPiF;
+      const float dx=std::cos(a),dy=std::sin(a);
+      if(hero) drawLineAA(x+dx*76,y+dy*76,x+dx*(i%5?82:89),y+dy*(i%5?82:89),i%5?1:2,ink);
+      else drawDiscAA(x+dx*36,y+dy*36,1.45f,cream);
     }
+    drawDiscAA(x+1,y+4,r+2,0xff090704,.38f);
+    drawDiscAA(x,y,r+1,hover?fire:0xff15120e);
+    for(int i=0;i<64;i++){
+      const float a=i*detail::kPiF/32;
+      drawDiscAA(x+std::cos(a)*r*.94f,y+std::sin(a)*r*.94f,r*.06f,
+        detail::lerpColor(orange?0xffa33505:0xff110f0d,orange?0xffff9b43:0xff6a6156,.48f-.47f*std::sin(a)));
+    }
+    for(int i=int(r*.89f);i>0;--i){
+      const float a=i/r;
+      drawDiscAA(x,y+(r*.89f-i)*.04f,float(i),detail::lerpColor(
+        orange?0xffff8534:0xff353330,orange?0xffed5208:0xff191817,a*a));
+    }
+    const float a=(.75f+1.5f*float(normalizeKnob(k,value)))*detail::kPiF;
+    const float dx=r*std::cos(a),dy=r*std::sin(a);
+    drawLineAA(x+dx*.38f,y+dy*.38f,x+dx*.93f,y+dy*.93f,hero?6:3,hero?fire:cream);
+    char str[28];
+    formatKnobValue(k.paramId,value,str,sizeof(str));
+    drawTextCentered(x,hero?350:y-58,k.label,hero?3:2,hero?ink:cream);
+    drawTextCentered(x,hero?382:y+39,str,2,hero?ink:0xffefd2a7);
+  }
 
-    const bool warmthOn = (p[kGuiParamAnalogWarmth] >= 0.5);
-    drawSegmentedButton(rectWarmthOff_, "OFF", !warmthOn, true, false, detail::makeColor(92, 104, 124));
-    drawSegmentedButton(rectWarmthOn_, "ON", warmthOn, false, true, detail::makeColor(234, 88, 12));
+  void pair(const char* title,Rect a,Rect b,const char* l,const char* r,bool right) noexcept {
+    drawTextCentered(b.x,a.y-42,title,2,cream);
+    fillRoundedRect(a.x+3,a.y,a.w+b.w-6,34,6,0xff090807);
+    const Rect& active=right?b:a;
+    fillRoundedRectGradient(active.x+4,a.y+3,active.w-8,28,4,0xffff913c,0xffee570b);
+    drawTextCentered(a.x+a.w/2,a.y+14,l,1,right?cream:ink);
+    drawTextCentered(b.x+b.w/2,b.y+14,r,1,right?ink:cream);
+  }
+
+  void drawPanel(const double* p,const GuiTelemetry& t,bool bypass) noexcept {
+    fillRect(0,0,960,148,0xfff7ead5);
+    fillVerticalGradient(0,148,960,352,0xfff7ead5,0xffe9d7ba);
+
+    logo();
+    for(int y : {217,352}){
+      fillRoundedRectGradient(225,y,725,135,10,0xff433d35,0xfffdf0d9);
+      fillRoundedRectGradient(226,y+1,723,131,9,0xff292724,0xff161513);
+    }
+    display(p,t,bypass);
+    for(int i=0;i<int(kKnobCount);i++) dial(knobs_[i],p[knobs_[i].paramId],i==dragKnob_||i==hoverKnob_);
+    pair("SHAPE",rectShapeTri_,rectShapeCurved_,"TRI","CURVE",p[kGuiParamLfoShape]>=.5);
+    pair("PROFILE",rectProfilePaper_,rectProfileVintage_,"PAPER","VINTAGE",p[kGuiParamProfile]>=.5);
+    pair("JFET",rectJfetPaper_,rectJfetSmooth_,"2N5952","SMOOTH",p[kGuiParamJfetModel]>=.5);
+    pair("WARMTH",rectWarmthOff_,rectWarmthOn_,"OFF","ON",p[kGuiParamAnalogWarmth]>=.5);
+    drawTextCentered(529,363,"STAGES",2,cream);
+    for(int i=0;i<4;i++){
+      const bool on=int(p[kGuiParamStages])==i+1;
+      const float x=rectStages_[i].x;
+      fillRoundedRect(x+1,405,24,34,4,on?fire:0xff090807);
+      char c[2]={char('1'+i),0};
+      drawTextCentered(x+13,415,c,2,on?ink:cream);
+    }
+    fillRoundedRect(27,423,134,49,7,ink);
+    fillRoundedRectGradient(29,425,130,44,5,0xffff9c45,0xffee5909);
+    drawTextCentered(94,440,"BYPASS",2,ink);
+    drawDiscAA(185,447,13,ink);
+    drawDiscAA(185,447,10,bypass?0xff5c3218:fire);
+    if(!bypass) drawGlowDisc(185,447,19,0xffffbd31,.85f);
+    drawDiscAA(182,444,3,cream,.75f);
+    for(int y:{16,484}){
+      drawDiscAA(16,y,9,ink);
+      drawDiscAA(16,y,8,0xffbcae96);
+      drawLineAA(11,y+5,21,y-5,2,ink);
+    }
   }
 
   static void formatKnobValue(uint32_t paramId, double val, char* out, size_t cap) noexcept {
@@ -789,176 +661,6 @@ class WdfPhase90GuiRenderer {
   }
 
   // -------------------------------------------------------------------------
-  // Tactile Hardware Widget Painters
-  // -------------------------------------------------------------------------
-
-  void drawKnob(const KnobSpec& k, double value, bool highlighted) noexcept {
-    const float norm = static_cast<float>(normalizeKnob(k, value));
-    // Angle sweep: 135 deg (bottom-left) clockwise through top (270 deg) to 405 deg (bottom-right)
-    const float startDeg = 135.0f;
-    const float sweepDeg = 270.0f;
-    const float curDeg = startDeg + norm * sweepDeg;
-
-    // Outer track arc + active value arc
-    const float arcR = k.radius + (k.isHero ? 8.5f : 5.5f);
-    const float arcW = k.isHero ? 3.2f : 2.6f;
-    const uint32_t trackCol = k.isHero ? detail::makeColor(92, 34, 8) : detail::makeColor(14, 18, 24);
-    const uint32_t activeCol = k.isHero ? detail::makeColor(255, 242, 224)
-                                        : (highlighted ? detail::makeColor(255, 146, 56)
-                                                       : detail::makeColor(234, 88, 12));
-    drawArcAA(k.cx, k.cy, arcR, arcW, startDeg, startDeg + sweepDeg, trackCol);
-    if (norm > 0.005f) {
-      drawArcAA(k.cx, k.cy, arcR, arcW, startDeg, curDeg, activeCol);
-    }
-
-    // Subtle tick marks for hero knob
-    if (k.isHero) {
-      for (int t = 0; t <= 10; ++t) {
-        const float deg = startDeg + (static_cast<float>(t) / 10.0f) * sweepDeg;
-        const float rad = deg * detail::kPiF / 180.0f;
-        const float r0 = k.radius + 13.0f;
-        const float r1 = k.radius + ((t % 5 == 0) ? 18.0f : 16.0f);
-        drawLineAA(k.cx + std::cos(rad) * r0, k.cy + std::sin(rad) * r0,
-                   k.cx + std::cos(rad) * r1, k.cy + std::sin(rad) * r1,
-                   (t % 5 == 0) ? 1.5f : 1.0f, detail::makeColor(42, 22, 12));
-      }
-    }
-
-    // Drop shadow
-    drawDiscAA(k.cx + 2.0f, k.cy + 3.5f, k.radius + 1.5f, detail::makeColor(10, 12, 16), 0.55f);
-
-    // Fluted outer skirt
-    drawDiscAA(k.cx, k.cy, k.radius, detail::makeColor(24, 27, 34));
-    if (k.isHero) {
-      // 8 tactile fluted grooves around the MXR stompbox knob skirt
-      for (int f = 0; f < 8; ++f) {
-        const float a = (curDeg + static_cast<float>(f) * 45.0f) * detail::kPiF / 180.0f;
-        const float gx = k.cx + std::cos(a) * (k.radius - 3.0f);
-        const float gy = k.cy + std::sin(a) * (k.radius - 3.0f);
-        drawDiscAA(gx, gy, 6.2f, detail::makeColor(15, 17, 22));
-      }
-    }
-
-    // Metallic rim & cap
-    const uint32_t rimCol = highlighted ? detail::makeColor(116, 128, 148) : detail::makeColor(66, 74, 88);
-    drawDiscAA(k.cx, k.cy, k.radius * 0.84f, rimCol);
-    drawDiscAA(k.cx, k.cy, k.radius * 0.78f,
-               k.isHero ? detail::makeColor(36, 40, 48) : detail::makeColor(40, 46, 56));
-    drawDiscAA(k.cx - k.radius * 0.12f, k.cy - k.radius * 0.14f, k.radius * 0.45f,
-               detail::makeColor(60, 68, 82), 0.25f);
-
-    // Pointer indicator line
-    const float rad = curDeg * detail::kPiF / 180.0f;
-    const float p0 = k.radius * 0.22f;
-    const float p1 = k.radius * 0.74f;
-    drawLineAA(k.cx + std::cos(rad) * p0, k.cy + std::sin(rad) * p0,
-               k.cx + std::cos(rad) * p1, k.cy + std::sin(rad) * p1,
-               k.isHero ? 3.2f : 2.1f, detail::makeColor(250, 250, 252));
-  }
-
-  void drawLfoLed(float cx, float cy, float intensity, bool bypassed) noexcept {
-    // Metallic bezel ring
-    drawDiscAA(cx, cy, 9.5f, detail::makeColor(36, 24, 18));
-    drawDiscAA(cx, cy, 7.5f, detail::makeColor(80, 32, 24));
-    if (!bypassed) {
-      drawGlowDisc(cx, cy, 22.0f, detail::makeColor(255, 58, 22), intensity * 0.65f);
-      const uint32_t core = detail::lerpColor(detail::makeColor(115, 22, 16),
-                                              detail::makeColor(255, 118, 48), intensity);
-      drawDiscAA(cx, cy, 6.2f, core);
-      drawDiscAA(cx - 1.8f, cy - 1.8f, 2.2f, detail::makeColor(255, 232, 200), 0.4f + 0.55f * intensity);
-    } else {
-      drawDiscAA(cx, cy, 6.2f, detail::makeColor(54, 24, 22));
-      drawDiscAA(cx - 1.5f, cy - 1.5f, 1.8f, detail::makeColor(110, 82, 78), 0.45f);
-    }
-  }
-
-  void drawFootswitch(float cx, float cy, float r, bool bypassed) noexcept {
-    // Shadow
-    drawDiscAA(cx + 2.0f, cy + 4.0f, r + 3.0f, detail::makeColor(20, 12, 8), 0.5f);
-    // Outer washer & hex nut ring
-    drawDiscAA(cx, cy, r + 2.5f, detail::makeColor(92, 98, 110));
-    drawDiscAA(cx, cy, r, detail::makeColor(168, 176, 188));
-    drawDiscAA(cx, cy, r * 0.78f, detail::makeColor(84, 90, 102));
-    // Brushed stainless center plunger
-    const uint32_t capCol = bypassed ? detail::makeColor(174, 182, 194) : detail::makeColor(220, 226, 236);
-    drawDiscAA(cx, cy, r * 0.66f, capCol);
-    drawDiscAA(cx - r * 0.16f, cy - r * 0.18f, r * 0.30f, detail::makeColor(250, 252, 255), 0.55f);
-  }
-
-  void drawScrew(float cx, float cy) noexcept {
-    drawDiscAA(cx, cy, 4.2f, detail::makeColor(44, 26, 16));
-    drawDiscAA(cx, cy, 3.0f, detail::makeColor(138, 144, 154));
-    drawLineAA(cx - 2.0f, cy - 1.0f, cx + 2.0f, cy + 1.0f, 1.0f, detail::makeColor(52, 56, 64));
-  }
-
-  void drawButtonRect(const Rect& r, const char* text, bool active, uint32_t bg) noexcept {
-    fillRoundedRect(r.x, r.y, r.w, r.h, 5.0f, active ? detail::makeColor(234, 88, 12) : bg);
-    strokeRoundedRect(r.x, r.y, r.w, r.h, 5.0f, detail::makeColor(72, 82, 102));
-    drawTextCentered(r.x + r.w * 0.5f, r.y + r.h * 0.5f - 3.5f, text, 1,
-                     active ? detail::makeColor(16, 18, 22) : detail::makeColor(232, 238, 248));
-  }
-
-  void drawSegmentedButton(const Rect& r,
-                           const char* text,
-                           bool active,
-                           bool /*roundLeft*/,
-                           bool /*roundRight*/,
-                           uint32_t activeCol) noexcept {
-    const uint32_t bg = active ? activeCol : detail::makeColor(17, 21, 28);
-    fillRoundedRect(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f, 4.0f, bg);
-    strokeRoundedRect(r.x + 1.0f, r.y + 1.0f, r.w - 2.0f, r.h - 2.0f, 4.0f,
-                      active ? detail::lerpColor(activeCol, detail::makeColor(255, 255, 255), 0.25f)
-                             : detail::makeColor(56, 66, 82));
-    drawTextCentered(r.x + r.w * 0.5f, r.y + r.h * 0.5f - 3.5f, text, 1,
-                     active ? detail::makeColor(15, 17, 22) : detail::makeColor(176, 186, 204));
-  }
-
-  void drawMetricCell(float x,
-                      float y,
-                      float w,
-                      float h,
-                      const char* title,
-                      const char* value,
-                      uint32_t valCol) noexcept {
-    fillRoundedRect(x, y, w, h, 4.0f, detail::makeColor(18, 24, 34));
-    strokeRoundedRect(x, y, w, h, 4.0f, detail::makeColor(34, 44, 62));
-    drawText(x + 6.0f, y + 5.0f, title, 1, detail::makeColor(110, 126, 150));
-    drawTextRight(x + w - 6.0f, y + 15.0f, value, 1, valCol);
-  }
-
-  void drawLevelMeter(float x, float y, float w, float h, const char* label, float linearPeak) noexcept {
-    drawText(x, y, label, 1, detail::makeColor(120, 134, 156));
-    const float barX = x + 26.0f;
-    const float barW = w - 26.0f;
-    fillRoundedRect(barX, y, barW, h, 2.0f, detail::makeColor(16, 21, 30));
-
-    // Convert linear amplitude to perceptual dB fraction [-48 dB .. +3 dB]
-    const float db = (linearPeak > 1e-5f) ? (20.0f * std::log10(linearPeak)) : -60.0f;
-    const float frac = detail::clampF((db + 48.0f) / 51.0f, 0.0f, 1.0f);
-    constexpr int kSegs = 22;
-    const float segGap = 2.0f;
-    const float segW = (barW - static_cast<float>(kSegs - 1) * segGap - 4.0f) / static_cast<float>(kSegs);
-    const int litSegs = static_cast<int>(frac * static_cast<float>(kSegs) + 0.5f);
-    for (int s = 0; s < kSegs; ++s) {
-      const float sx = barX + 2.0f + static_cast<float>(s) * (segW + segGap);
-      uint32_t col = detail::makeColor(28, 36, 48);
-      if (s < litSegs) {
-        if (s >= 18) {
-          col = detail::makeColor(242, 68, 56);
-        } else if (s >= 13) {
-          col = detail::makeColor(246, 168, 42);
-        } else {
-          col = detail::makeColor(58, 212, 128);
-        }
-      }
-      fillRect(static_cast<int>(sx), static_cast<int>(y) + 1, static_cast<int>(segW), static_cast<int>(h) - 2, col);
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // Anti-Aliased Software Rasterization Primitives
-  // -------------------------------------------------------------------------
-
   void setPixelBlend(int x, int y, uint32_t col, float alpha) noexcept {
     if (x < 0 || y < 0 || x >= static_cast<int>(kLogicalWidth) || y >= static_cast<int>(kLogicalHeight)) {
       return;
@@ -1169,11 +871,39 @@ class WdfPhase90GuiRenderer {
     return static_cast<float>(n * 6u - 1u) * static_cast<float>(scale);
   }
 
+  // Geometric engraved capitals. Each pair encodes a point on a 5 x 7 grid.
+  static const char* strokes(char c) noexcept {
+    static constexpr const char* letters[] = {
+      "062046 1434", "06003041423303 3344453606", "4130100105163645",
+      "06002041452606", "40000646 0333", "060040 0333", "4010010506464323",
+      "0006 0343 4046", "1030 2026 1636", "004045361605", "0006 400346",
+      "000646", "0600234046", "06004640", "103041453616050110",
+      "06003041423303", "103041453616050110 2446", "06003041423303 2346",
+      "40100102133344453606", "0040 2026", "000516364540", "002640",
+      "0005234540", "0046 4006", "002340 2326", "00400646"};
+    if(c>='A' && c<='Z') return letters[c-'A'];
+    return nullptr;
+  }
+
   void drawText(float x, float y, const char* text, int scale, uint32_t col) noexcept {
     if (!text || scale <= 0) return;
     int curX = static_cast<int>(x + 0.5f);
     const int baseY = static_cast<int>(y + 0.5f);
     for (const char* p = text; *p != '\0'; ++p) {
+      const char* path = scale >= 2 ? strokes(*p) : nullptr;
+      if (path) {
+        float px=0, py=0;
+        bool move=true;
+        while (*path) {
+          if (*path==' ') { ++path; move=true; continue; }
+          const float nx=curX+scale*(0.5f+path[0]-'0');
+          const float ny=baseY+scale*(0.5f+path[1]-'0');
+          if (!move) drawLineAA(px,py,nx,ny,scale*1.04f,col);
+          px=nx; py=ny; move=false; path+=2;
+        }
+        curX+=6*scale;
+        continue;
+      }
       const uint8_t* g = detail::glyph5x7(*p);
       for (int row = 0; row < 7; ++row) {
         const uint8_t bits = g[row];
@@ -1216,9 +946,7 @@ class WdfPhase90GuiRenderer {
   Rect rectWarmthOff_{};
   Rect rectWarmthOn_{};
 
-  float footswitchCx_ = 125.0f;
-  float footswitchCy_ = 354.0f;
-  float footswitchR_ = 27.0f;
+  Rect bypassKey_{29,425,130,44};
 
   int32_t hoverKnob_ = -1;
   int32_t dragKnob_ = -1;

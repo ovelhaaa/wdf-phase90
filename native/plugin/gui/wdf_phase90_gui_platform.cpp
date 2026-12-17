@@ -262,7 +262,7 @@ bool WdfPhase90GuiWindow::setParent(const clap_window_t* window) noexcept {
                  SWP_NOZORDER | SWP_NOACTIVATE);
   } else {
     HINSTANCE hInst = getCurrentModuleInstance();
-    impl_->hwnd = CreateWindowExW(0, kWin32ClassName, L"WDF Phase 90",
+    impl_->hwnd = CreateWindowExW(0, kWin32ClassName, L"Duna Stereo Phaser",
                                   WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 0, 0,
                                   static_cast<int>(w), static_cast<int>(h), parent, nullptr, hInst,
                                   impl_);

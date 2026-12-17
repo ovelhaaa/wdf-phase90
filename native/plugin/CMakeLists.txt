@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 cmake_policy(SET CMP0091 NEW)
 
-project(WDFPhase90Plugin VERSION 0.4.3 LANGUAGES C CXX)
+project(WDFPhase90Plugin VERSION 0.5.1 LANGUAGES C CXX)
 
 # Match clap-wrapper's static MSVC runtime consistently across ALL targets on Windows
 if(MSVC)
@@ -100,7 +100,7 @@ if(WDF_BUILD_CLAP_WRAPPER)
     TARGET_NAME WDFPhase90
     IMPL_TARGET wdf_phase90_clap_impl
     ENTRY_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/wdf_phase90_clap_entry.cpp"
-    OUTPUT_NAME "WDF Phase 90"
+    OUTPUT_NAME "Duna Stereo Phaser"
     BUNDLE_IDENTIFIER "io.github.ovelhaaa.wdf-phase90"
     BUNDLE_VERSION "${PROJECT_VERSION}"
     PLUGIN_FORMATS CLAP VST3
@@ -127,8 +127,8 @@ else()
     set_target_properties(WDFPhase90_clap PROPERTIES
       BUNDLE TRUE
       BUNDLE_EXTENSION clap
-      OUTPUT_NAME "WDF Phase 90"
-      MACOSX_BUNDLE_BUNDLE_NAME "WDF Phase 90"
+      OUTPUT_NAME "Duna Stereo Phaser"
+      MACOSX_BUNDLE_BUNDLE_NAME "Duna Stereo Phaser"
       MACOSX_BUNDLE_GUI_IDENTIFIER "io.github.ovelhaaa.wdf-phase90"
       MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
       MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
@@ -137,7 +137,7 @@ else()
     set_target_properties(WDFPhase90_clap PROPERTIES
       PREFIX ""
       SUFFIX ".clap"
-      OUTPUT_NAME "WDF Phase 90"
+      OUTPUT_NAME "Duna Stereo Phaser"
     )
   endif()
 endif()

@@ -46,7 +46,9 @@ class WdfPhase90GuiWindow {
  private:
   WdfPhase90GuiRenderer renderer_;
   PlatformWindowImpl* impl_ = nullptr;
+#if !defined(__APPLE__)
   double scale_ = 1.0;
+#endif
   bool created_ = false;
   bool visible_ = false;
 };
