@@ -37,9 +37,13 @@ Long-term engineering plan for a scientifically grounded, musically compelling, 
   - Built a zero-dependency pure C++17 anti-aliased software UI renderer (`native/plugin/gui/wdf_phase90_gui_renderer.hpp`, `760 × 440` logical px) with anodized MXR Phase 90 hero **SPEED** knob, pulsing live LFO LED, metallic **BYPASS** stomp footswitch, real-time LFO sweep oscilloscope + `V_LFO` / `R_JFET` / notch `f_b` telemetry + IN/OUT meters, 7 secondary knobs, circuit switches, and all **10 curated factory presets** (`native/plugin/gui/wdf_phase90_presets.hpp`).
   - Implemented native OS windowing backends for **Windows (Win32 `HWND` + `StretchDIBits`)**, **Linux (X11 `Window` + `XPutImage` + `CLAP_EXT_TIMER_SUPPORT`)**, and **macOS (Cocoa `NSView` + `CGImage`)** over `CLAP_EXT_GUI` (automatically bridged to VST3 by `clap-wrapper`), with lock-free SPSC GUI-to-audio gesture events (`CLAP_EVENT_PARAM_GESTURE_BEGIN/VALUE/END`) and automated host verification (`npm run validate:plugin`).
 
-## M5 — Numerical Precision Study (`float64` vs Mixed Precision vs `float32`) & SIMD
-- Using the M1.6 equilibrated formulation (`cond_2 ≈ 3.7`), systematically evaluate `float64`, mixed precision (`float64` capacitor states + `float32` scattering), and pure `float32` against the M1/M2 float64 reference across `44.1 / 48 / 96 kHz`.
-- Benchmark SIMD/FMA vectorization across stereo/polyphonic channels and batched stage ops (NEON/PIE/Helium/AVX).
+## M5 — Numerical Precision Study (`float64` vs Mixed Precision vs `float32`) & SIMD *(Completed)*
+- Refactored `native/cpp/wdf_phase90_core.hpp` into precision-templated `MXRPhase90WdfCoreT<SignalT, StateT>` with `WdfCoreF64` (`1,088 B`, preserving `0.00e+0` bit-identical parity), `WdfCoreMixed` (`920 B`, `float32` Stage 2 Sherman–Morrison & JFET + `float64` `C1`/`C2`/`C3` wave states & LFO accumulator), and `WdfCoreF32` (`600 B`, verified **zero double-precision promotion** under `-Wdouble-promotion -Werror`).
+- Measured exact accuracy across `44.1 / 48 / 96 kHz` (`npm run validate:precision`, `reports/m5-precision-study.json`, `docs/M5_PRECISION_STUDY.md`):
+  - **`WdfCoreMixed`:** **`112.5–116.5 dB` SNR** across `44.1–96 kHz`, **`<= 0.032%` (`0.26 Hz`)** frozen-LFO notch error, **`-234 to -240 dBFS`** 10-second silence floor, and **`0.00000°`** LFO phase drift.
+  - **Pure `WdfCoreF32`:** **`58.1–63.0 dB` SNR**, `0.78%` notch error, `-86.6 dBFS` floor at `48 kHz` (usable for budget-constrained 48 kHz live pedal), but degrades sharply at `96 kHz` (`43.6 dB` SNR, `18.08 dB` notch depth loss, `-70.8 dBFS` floor) — proving `WdfCoreMixed` is mandatory at `96 kHz` on SP-FPU MCUs.
+- Built portable 4-channel 128-bit SIMD Structure-of-Arrays core (`native/cpp/wdf_phase90_simd_batch.hpp`, SSE/NEON/scalar, **`352 B` total / `88 B/ch`**) achieving **`3.26×` real speedup** (`0.00924 ms` vs `0.03009 ms` per 128-sample @ `48 kHz` quantum, `9.83e-7` parity vs. scalar `WdfCoreF32`).
+- Produced the evidence-based M6 MCU suitability matrix: **`WdfCoreF64`** for **STM32H743**, **`WdfCoreMixed`** for **RP2350** (SP-FPU + DCP) and **ESP32-P4**, and **`WdfCoreMixed`** (or **`WdfCoreF32`** @ 48 kHz only) for **ESP32-S3**.
 
 ## M6 — Embedded MCU Bring-Up (STM32H743, RP2350, ESP32-S3, ESP32-P4)
 - Compile `-fno-exceptions -fno-rtti` static-memory C++ core for each target:

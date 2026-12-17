@@ -1,0 +1,413 @@
+{
+  "schemaVersion": "5.0.0",
+  "generatedAt": "2026-12-17T19:45:18.679Z",
+  "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+  "status": "pass",
+  "guardrails": {
+    "zeroDoublePromotionInF32": true,
+    "allFiniteAcrossAllModes": true,
+    "mixedSnr48kAtLeast90dB": true,
+    "mixedSnr96kAtLeast80dB": true,
+    "mixedNotchErrBelow0_1Pct": true,
+    "simd4ChParityBelow1e5": true
+  },
+  "summaryMetrics": {
+    "minMixedSnr48kDb": 114.07,
+    "minMixedSnr96kDb": 112.542,
+    "minF32Snr48kDb": 55.48,
+    "minF32Snr96kDb": 43.643,
+    "maxMixedNotchErrPct": 0.03215,
+    "maxF32NotchErrPct": 7.76117
+  },
+  "footprintsBytes": {
+    "float64": 1088,
+    "mixed_f32_f64state": 920,
+    "float32": 600,
+    "simd_batch_4ch_f32": 352
+  },
+  "waveformAccuracy": [
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 44100,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 116.467,
+      "nrmsePct": 0.00015,
+      "maxAbsErr": 0.000002144734,
+      "dcDiffMv": 0.000003,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 44100,
+      "precision": "float32",
+      "snrDb": 58.276,
+      "nrmsePct": 0.121953,
+      "maxAbsErr": 0.001939289,
+      "dcDiffMv": 0.042695,
+      "peakSpectralErrDb": 0.0006,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 44100,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 114.07,
+      "nrmsePct": 0.000198,
+      "maxAbsErr": 0.000001767333,
+      "dcDiffMv": 0.000001,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 44100,
+      "precision": "float32",
+      "snrDb": 59.339,
+      "nrmsePct": 0.107902,
+      "maxAbsErr": 0.001807746,
+      "dcDiffMv": 0.043609,
+      "peakSpectralErrDb": 0.0005,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 44100,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 115.323,
+      "nrmsePct": 0.000171,
+      "maxAbsErr": 0.000001376593,
+      "dcDiffMv": 0,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 44100,
+      "precision": "float32",
+      "snrDb": 55.48,
+      "nrmsePct": 0.16827,
+      "maxAbsErr": 0.002595481,
+      "dcDiffMv": 0.044092,
+      "peakSpectralErrDb": 0.0059,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 48000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 116.13,
+      "nrmsePct": 0.000156,
+      "maxAbsErr": 0.000002222382,
+      "dcDiffMv": 0.000002,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 48000,
+      "precision": "float32",
+      "snrDb": 61.492,
+      "nrmsePct": 0.084217,
+      "maxAbsErr": 0.001313544,
+      "dcDiffMv": 0.005626,
+      "peakSpectralErrDb": 0.0002,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 48000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 114.184,
+      "nrmsePct": 0.000195,
+      "maxAbsErr": 0.000001936873,
+      "dcDiffMv": 0.000001,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 48000,
+      "precision": "float32",
+      "snrDb": 62.996,
+      "nrmsePct": 0.070826,
+      "maxAbsErr": 0.001176292,
+      "dcDiffMv": 0.007494,
+      "peakSpectralErrDb": 0.0005,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 48000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 115.403,
+      "nrmsePct": 0.00017,
+      "maxAbsErr": 0.000001291823,
+      "dcDiffMv": 0,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 48000,
+      "precision": "float32",
+      "snrDb": 58.119,
+      "nrmsePct": 0.12418,
+      "maxAbsErr": 0.001623556,
+      "dcDiffMv": 0.006351,
+      "peakSpectralErrDb": 0.005,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 96000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 116.354,
+      "nrmsePct": 0.000152,
+      "maxAbsErr": 0.000002550214,
+      "dcDiffMv": 0.000012,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_sine_1khz",
+      "sampleRate": 96000,
+      "precision": "float32",
+      "snrDb": 43.643,
+      "nrmsePct": 0.657454,
+      "maxAbsErr": 0.01116275,
+      "dcDiffMv": 0.082128,
+      "peakSpectralErrDb": 0.0038,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 96000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 112.542,
+      "nrmsePct": 0.000236,
+      "maxAbsErr": 0.000002654833,
+      "dcDiffMv": 0.000004,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "paper_ref_multitone",
+      "sampleRate": 96000,
+      "precision": "float32",
+      "snrDb": 44.638,
+      "nrmsePct": 0.586295,
+      "maxAbsErr": 0.009745113,
+      "dcDiffMv": 0.083382,
+      "peakSpectralErrDb": 0.0059,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 96000,
+      "precision": "mixed_f32_f64state",
+      "snrDb": 113.836,
+      "nrmsePct": 0.000203,
+      "maxAbsErr": 0.000001844303,
+      "dcDiffMv": 0,
+      "peakSpectralErrDb": 0,
+      "allFinite": true
+    },
+    {
+      "scenario": "vintage_musical_fb",
+      "sampleRate": 96000,
+      "precision": "float32",
+      "snrDb": 50.488,
+      "nrmsePct": 0.298966,
+      "maxAbsErr": 0.003257695,
+      "dcDiffMv": 0.081117,
+      "peakSpectralErrDb": 0.0184,
+      "allFinite": true
+    }
+  ],
+  "notchAccuracy": [
+    {
+      "sampleRate": 48000,
+      "precision": "mixed_f32_f64state",
+      "maxNotchFreqErrHz": 0.1654,
+      "maxNotchFreqErrPct": 0.01673,
+      "maxNotchDepthErrDb": 0.7659
+    },
+    {
+      "sampleRate": 48000,
+      "precision": "float32",
+      "maxNotchFreqErrHz": 5.5271,
+      "maxNotchFreqErrPct": 0.77526,
+      "maxNotchDepthErrDb": 1.0423
+    },
+    {
+      "sampleRate": 96000,
+      "precision": "mixed_f32_f64state",
+      "maxNotchFreqErrHz": 0.2641,
+      "maxNotchFreqErrPct": 0.03215,
+      "maxNotchDepthErrDb": 0.5134
+    },
+    {
+      "sampleRate": 96000,
+      "precision": "float32",
+      "maxNotchFreqErrHz": 31.1544,
+      "maxNotchFreqErrPct": 7.76117,
+      "maxNotchDepthErrDb": 18.0762
+    }
+  ],
+  "longDurationStability10s": [
+    {
+      "sampleRate": 48000,
+      "precision": "float64",
+      "silenceDcOffsetMv": 0,
+      "silenceNoiseFloorDbfs": -240,
+      "lfoPhaseDriftDeg10s": 0,
+      "allFinite": true
+    },
+    {
+      "sampleRate": 48000,
+      "precision": "mixed_f32_f64state",
+      "silenceDcOffsetMv": 0,
+      "silenceNoiseFloorDbfs": -240,
+      "lfoPhaseDriftDeg10s": 0,
+      "allFinite": true
+    },
+    {
+      "sampleRate": 48000,
+      "precision": "float32",
+      "silenceDcOffsetMv": 0.047008,
+      "silenceNoiseFloorDbfs": -86.56,
+      "lfoPhaseDriftDeg10s": 1.004863,
+      "allFinite": true
+    },
+    {
+      "sampleRate": 96000,
+      "precision": "float64",
+      "silenceDcOffsetMv": 0,
+      "silenceNoiseFloorDbfs": -234.67,
+      "lfoPhaseDriftDeg10s": 0,
+      "allFinite": true
+    },
+    {
+      "sampleRate": 96000,
+      "precision": "mixed_f32_f64state",
+      "silenceDcOffsetMv": 0,
+      "silenceNoiseFloorDbfs": -234.38,
+      "lfoPhaseDriftDeg10s": 0,
+      "allFinite": true
+    },
+    {
+      "sampleRate": 96000,
+      "precision": "float32",
+      "silenceDcOffsetMv": 0.288263,
+      "silenceNoiseFloorDbfs": -70.8,
+      "lfoPhaseDriftDeg10s": 1.985285,
+      "allFinite": true
+    }
+  ],
+  "throughputBenchmarks128f": [
+    {
+      "name": "mono_f64_paper_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.007723,
+      "budgetPct": 0.2896,
+      "realtimeFactor": 345.29
+    },
+    {
+      "name": "mono_mixed_paper_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.008044,
+      "budgetPct": 0.3017,
+      "realtimeFactor": 331.51
+    },
+    {
+      "name": "mono_f32_paper_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.007442,
+      "budgetPct": 0.2791,
+      "realtimeFactor": 358.34
+    },
+    {
+      "name": "mono_f64_paper_96k",
+      "sampleRate": 96000,
+      "avgQuantumMs": 0.008089,
+      "budgetPct": 0.6067,
+      "realtimeFactor": 164.84
+    },
+    {
+      "name": "mono_mixed_paper_96k",
+      "sampleRate": 96000,
+      "avgQuantumMs": 0.009228,
+      "budgetPct": 0.6921,
+      "realtimeFactor": 144.49
+    },
+    {
+      "name": "mono_f32_paper_96k",
+      "sampleRate": 96000,
+      "avgQuantumMs": 0.007938,
+      "budgetPct": 0.5953,
+      "realtimeFactor": 167.97
+    },
+    {
+      "name": "mono_f64_vintage_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.016505,
+      "budgetPct": 0.6189,
+      "realtimeFactor": 161.57
+    },
+    {
+      "name": "mono_mixed_vintage_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.01551,
+      "budgetPct": 0.5816,
+      "realtimeFactor": 171.93
+    },
+    {
+      "name": "mono_f32_vintage_48k",
+      "sampleRate": 48000,
+      "avgQuantumMs": 0.014355,
+      "budgetPct": 0.5383,
+      "realtimeFactor": 185.77
+    }
+  ],
+  "simd4ChComparison48k": {
+    "scalar4ChAvgQuantumMs": 0.028973,
+    "soaSimd4ChAvgQuantumMs": 0.008898,
+    "speedupFactor": 3.256,
+    "parityMaxAbsErrVsScalarF32": 9.834766e-7
+  },
+  "mcuSuitabilityMatrix": [
+    {
+      "target": "STM32H743",
+      "architecture": "ARM Cortex-M7 @ 480 MHz (Hardware DP-FPU float64 + SP-FPU, 128 KB DTCM)",
+      "recommended48k": "float64 (WdfCoreF64)",
+      "recommended96k": "float64 (WdfCoreF64)",
+      "dtcmFootprintBytes": 1088,
+      "rationale": "Native hardware double-precision FPU delivers bit-identical DAFx-24 reference parity (0.00e+0, -240 dBFS floor, 0.000 deg LFO drift) at both 48 and 96 kHz with only 1,088 B DTCM per channel."
+    },
+    {
+      "target": "RP2350",
+      "architecture": "Dual ARM Cortex-M33 @ 150 MHz (Hardware SP-FPU + Hardware Double-Precision Coprocessor DCP)",
+      "recommended48k": "mixed_f32_f64state (WdfCoreMixed)",
+      "recommended96k": "mixed_f32_f64state (WdfCoreMixed)",
+      "dtcmFootprintBytes": 920,
+      "rationale": "Stage 2 Sherman-Morrison & JFET execute on hardware SP-FPU while C1/C2/C3 capacitor states & LFO accumulator use the built-in DCP double coprocessor for >112 dB SNR, <=0.032% notch error, and -234 dBFS silence floor across 48/96 kHz."
+    },
+    {
+      "target": "ESP32-P4",
+      "architecture": "Dual RISC-V @ 400 MHz (Hardware SP-FPU + PIE 128-bit SIMD, soft float64)",
+      "recommended48k": "mixed_f32_f64state (WdfCoreMixed)",
+      "recommended96k": "mixed_f32_f64state (WdfCoreMixed)",
+      "dtcmFootprintBytes": 920,
+      "rationale": "400 MHz clock easily absorbs the 6 soft-float64 state/LFO updates per sample in WdfCoreMixed (>112 dB SNR at 48/96 kHz) while keeping all 4-stage Sherman-Morrison & JFET math on hardware SP-FPU; pure float32 (600 B) is viable at 48 kHz only (58-63 dB SNR) for dense PIE-SIMD polyphony."
+    },
+    {
+      "target": "ESP32-S3",
+      "architecture": "Dual Xtensa LX7 @ 240 MHz (Hardware SP-FPU + PIE SIMD, soft float64)",
+      "recommended48k": "mixed_f32_f64state (WdfCoreMixed) — or float32 (WdfCoreF32) for 48 kHz budget-constrained live pedal",
+      "recommended96k": "mixed_f32_f64state (WdfCoreMixed) — DO NOT use pure float32 at 96 kHz",
+      "dtcmFootprintBytes": 920,
+      "rationale": "Zero double-promotion verified (-Wdouble-promotion) lets pure WdfCoreF32 (600 B) run 100% on SP-FPU at 48 kHz (58-63 dB SNR, 0.78% notch error, -86.6 dBFS floor), but pure float32 collapses at 96 kHz (43.6 dB SNR, 18.1 dB notch depth loss); WdfCoreMixed (920 B) restores >112 dB SNR at both rates."
+    }
+  ]
+}
