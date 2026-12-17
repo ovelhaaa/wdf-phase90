@@ -627,6 +627,18 @@ int main(int argc, char** argv) {
       int beginCount = 0;
       int valueCount = 0;
       int endCount = 0;
+      unsigned events[15]{};
+      unsigned count = 0;
+      void record(unsigned id, unsigned type) {
+        if (count < 15) events[count] = id * 3 + type;
+        ++count;
+      }
+      bool ordered() const {
+        constexpr unsigned ids[] = {1, 2, 6, 9, 10};
+        for (unsigned i = 0; i < 15; ++i)
+          if (events[i] != ids[i / 3] * 3 + i % 3) return false;
+        return count == 15;
+      }
     } uiBridge;
 
     wdf_phase90_gui::GuiCallbacks cb{};
@@ -635,17 +647,20 @@ int main(int argc, char** argv) {
       const auto* b = static_cast<const MockUiBridge*>(ctx);
       return (id < wdf_phase90_gui::kGuiParamCount) ? b->params[id] : 0.0;
     };
-    cb.beginGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+    cb.beginGesture = [](void* ctx, uint32_t id) noexcept {
+      static_cast<MockUiBridge*>(ctx)->record(id, 0);
       static_cast<MockUiBridge*>(ctx)->beginCount++;
     };
     cb.setParam = [](void* ctx, uint32_t id, double val) noexcept {
       auto* b = static_cast<MockUiBridge*>(ctx);
       if (id < wdf_phase90_gui::kGuiParamCount) {
         b->params[id] = val;
+        b->record(id, 1);
         b->valueCount++;
       }
     };
-    cb.endGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+    cb.endGesture = [](void* ctx, uint32_t id) noexcept {
+      static_cast<MockUiBridge*>(ctx)->record(id, 2);
       static_cast<MockUiBridge*>(ctx)->endCount++;
     };
     cb.getTelemetry = [](void* /*ctx*/, wdf_phase90_gui::GuiTelemetry* out) noexcept {
@@ -708,11 +723,13 @@ int main(int argc, char** argv) {
     renderer.onMouseDown(94.0f, 447.0f, false);
     const bool bypOff = (uiBridge.params[13] < 0.5);
 
+    uiBridge.count = 0;
     renderer.onMouseDown(320,420,false);
-    bool voicingOk = uiBridge.params[1]==1 && uiBridge.params[2]==1 &&
+    bool voicingOk = uiBridge.ordered() && uiBridge.params[1]==1 && uiBridge.params[2]==1 &&
                      uiBridge.params[6]==1 && uiBridge.params[9]==0.03 && uiBridge.params[10]==1;
+    uiBridge.count = 0;
     renderer.onMouseDown(250,420,false);
-    voicingOk = voicingOk && uiBridge.params[1]==0 && uiBridge.params[2]==0 &&
+    voicingOk = voicingOk && uiBridge.ordered() && uiBridge.params[1]==0 && uiBridge.params[2]==0 &&
                 uiBridge.params[6]==0 && uiBridge.params[9]==0 && uiBridge.params[10]==0;
     renderer.onMouseWheel(889,285,-1,false);
     renderer.render();

@@ -45,6 +45,9 @@ struct GuiTelemetry {
 
 struct GuiCallbacks {
   void* ctx = nullptr;
+  // Optional SPSC transaction for multi-control edits on the GUI thread.
+  bool (*beginBatch)(void* ctx, uint32_t events) = nullptr;
+  void (*commitBatch)(void* ctx) = nullptr;
   double (*getParam)(void* ctx, uint32_t paramId) = nullptr;
   void (*beginGesture)(void* ctx, uint32_t paramId) = nullptr;
   void (*setParam)(void* ctx, uint32_t paramId, double value) = nullptr;

@@ -135,28 +135,52 @@ class GuiEventRingBuffer {
   static constexpr uint32_t kCapacity = 256u; // Power of 2
   static constexpr uint32_t kMask = kCapacity - 1u;
 
-  bool push(const GuiEvent& ev) noexcept {
-    const uint32_t head = head_.load(std::memory_order_relaxed);
-    const uint32_t next = (head + 1u) & kMask;
-    if (next == tail_.load(std::memory_order_acquire)) {
-      return false; // Queue full
-    }
-    slots_[head] = ev;
-    head_.store(next, std::memory_order_release);
+  // Single GUI producer. Until commit the consumer sees only the old head.
+  bool beginBatch(uint32_t count) noexcept {
+    const uint32_t free = (tail_.load(std::memory_order_acquire) - write_ - 1u) & kMask;
+    if (batching_ || count > free) return false;
+    batching_ = true;
     return true;
   }
 
-  bool pop(GuiEvent& out) noexcept {
-    const uint32_t tail = tail_.load(std::memory_order_relaxed);
-    if (tail == head_.load(std::memory_order_acquire)) {
-      return false; // Queue empty
-    }
-    out = slots_[tail];
-    tail_.store((tail + 1u) & kMask, std::memory_order_release);
+  void publish() noexcept {
+    batching_ = false;
+    head_.store(write_, std::memory_order_release);
+  }
+
+  bool push(const GuiEvent& ev) noexcept {
+    const uint32_t next = (write_ + 1u) & kMask;
+    if (next == tail_.load(std::memory_order_acquire)) return false;
+    slots_[write_] = ev;
+    write_ = next;
+    if (!batching_) publish();
     return true;
+  }
+
+  bool batching() const noexcept { return batching_; }
+
+  // Consumer has separate cursors for local DSP application and host delivery.
+  uint32_t snapshot() const noexcept { return head_.load(std::memory_order_acquire); }
+  bool nextLocal(uint32_t stop, GuiEvent& out) noexcept {
+    if (applied_ == stop) return false;
+    out = slots_[applied_];
+    applied_ = (applied_ + 1u) & kMask;
+    return true;
+  }
+  bool peekHost(GuiEvent& out) const noexcept {
+    const uint32_t tail = tail_.load(std::memory_order_relaxed);
+    if (tail == applied_) return false;
+    out = slots_[tail];
+    return true;
+  }
+  void acceptHost() noexcept {
+    tail_.store((tail_.load(std::memory_order_relaxed) + 1u) & kMask, std::memory_order_release);
   }
 
  private:
+  uint32_t write_ = 0;
+  bool batching_ = false;
+  uint32_t applied_ = 0;
   GuiEvent slots_[kCapacity]{};
   std::atomic<uint32_t> head_{0u};
   std::atomic<uint32_t> tail_{0u};
@@ -181,6 +205,7 @@ struct WdfPhase90ClapPlugin {
 
   // Lock-free GUI -> Audio/Host automation queue
   GuiEventRingBuffer guiQueue;
+  std::atomic<bool> retryScheduled{false};
 
   // Lock-free Audio -> GUI physics telemetry (updated once per block)
   std::atomic<float> telLfoPhase{0.0f};
@@ -358,43 +383,36 @@ struct WdfPhase90ClapPlugin {
 
   void drainGuiEvents(const clap_output_events_t* outEv) noexcept {
     GuiEvent ev;
-    while (guiQueue.pop(ev)) {
-      if (ev.paramId >= kParamCount) continue;
-
-      if (ev.kind == GuiEventKind::BeginGesture || ev.kind == GuiEventKind::EndGesture) {
-        if (outEv && outEv->try_push) {
-          clap_event_param_gesture_t gest{};
-          gest.header.size = sizeof(gest);
-          gest.header.time = 0u;
-          gest.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-          gest.header.type = (ev.kind == GuiEventKind::BeginGesture)
-                                 ? CLAP_EVENT_PARAM_GESTURE_BEGIN
-                                 : CLAP_EVENT_PARAM_GESTURE_END;
-          gest.header.flags = 0u;
-          gest.param_id = ev.paramId;
-          outEv->try_push(outEv, &gest.header);
-        }
+    const uint32_t stop = guiQueue.snapshot();
+    while (guiQueue.nextLocal(stop, ev)) {
+      if (ev.kind == GuiEventKind::ParamValue) applyParamToCores(ev.paramId, ev.value);
+    }
+    while (guiQueue.peekHost(ev)) {
+      clap_event_param_gesture_t gesture{};
+      clap_event_param_value_t value{};
+      clap_event_header_t* header = nullptr;
+      if (ev.kind == GuiEventKind::ParamValue) {
+        header = &value.header;
+        header->size = sizeof(value);
+        header->type = CLAP_EVENT_PARAM_VALUE;
+        value.param_id = ev.paramId;
+        value.note_id = value.port_index = value.channel = value.key = -1;
+        value.value = ev.value;
       } else {
-        const double clamped = clampParamValue(ev.paramId, ev.value);
-        params[ev.paramId].store(clamped, std::memory_order_relaxed);
-        applyParamToCores(ev.paramId, clamped);
-        if (outEv && outEv->try_push) {
-          clap_event_param_value_t pev{};
-          pev.header.size = sizeof(pev);
-          pev.header.time = 0u;
-          pev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
-          pev.header.type = CLAP_EVENT_PARAM_VALUE;
-          pev.header.flags = 0u;
-          pev.param_id = ev.paramId;
-          pev.cookie = nullptr;
-          pev.note_id = -1;
-          pev.port_index = -1;
-          pev.channel = -1;
-          pev.key = -1;
-          pev.value = clamped;
-          outEv->try_push(outEv, &pev.header);
-        }
+        header = &gesture.header;
+        header->size = sizeof(gesture);
+        header->type = ev.kind == GuiEventKind::BeginGesture
+                         ? CLAP_EVENT_PARAM_GESTURE_BEGIN : CLAP_EVENT_PARAM_GESTURE_END;
+        gesture.param_id = ev.paramId;
       }
+      header->space_id = CLAP_CORE_EVENT_SPACE_ID;
+      if (!outEv || !outEv->try_push || !outEv->try_push(outEv, header)) {
+        // request_flush must not run on the audio thread.
+        if (host && host->request_callback && !retryScheduled.exchange(true))
+          host->request_callback(host);
+        return;
+      }
+      guiQueue.acceptHost();
     }
   }
 
@@ -425,23 +443,24 @@ void guiBeginGesture(void* ctx, uint32_t paramId) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
   p->guiQueue.push({GuiEventKind::BeginGesture, paramId, 0.0});
-  p->requestHostFlush();
+  if (!p->guiQueue.batching()) p->requestHostFlush();
 }
 
 void guiSetParam(void* ctx, uint32_t paramId, double value) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
   const double clamped = clampParamValue(paramId, value);
+  if (!p->guiQueue.push({GuiEventKind::ParamValue, paramId, clamped})) return;
   p->params[paramId].store(clamped, std::memory_order_relaxed);
-  p->guiQueue.push({GuiEventKind::ParamValue, paramId, clamped});
-  p->requestHostFlush();
+
+  if (!p->guiQueue.batching()) p->requestHostFlush();
 }
 
 void guiEndGesture(void* ctx, uint32_t paramId) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
   p->guiQueue.push({GuiEventKind::EndGesture, paramId, 0.0});
-  p->requestHostFlush();
+  if (!p->guiQueue.batching()) p->requestHostFlush();
 }
 
 void guiGetTelemetry(void* ctx, wdf_phase90_gui::GuiTelemetry* out) noexcept {
@@ -811,6 +830,25 @@ bool CLAP_ABI extGuiGetPreferredApi(const clap_plugin_t* /*plugin*/,
   return wdf_phase90_gui::WdfPhase90GuiWindow::getPreferredApi(api, is_floating);
 }
 
+wdf_phase90_gui::GuiCallbacks guiCallbacks(WdfPhase90ClapPlugin* p) noexcept {
+  wdf_phase90_gui::GuiCallbacks cb{};
+  cb.ctx = p;
+  cb.beginBatch = [](void* ctx, uint32_t n) {
+    return static_cast<WdfPhase90ClapPlugin*>(ctx)->guiQueue.beginBatch(n);
+  };
+  cb.commitBatch = [](void* ctx) {
+    auto* instance = static_cast<WdfPhase90ClapPlugin*>(ctx);
+    instance->guiQueue.publish();
+    instance->requestHostFlush();
+  };
+  cb.getParam = guiGetParam;
+  cb.beginGesture = guiBeginGesture;
+  cb.setParam = guiSetParam;
+  cb.endGesture = guiEndGesture;
+  cb.getTelemetry = guiGetTelemetry;
+  return cb;
+}
+
 bool CLAP_ABI extGuiCreate(const clap_plugin_t* plugin, const char* api, bool is_floating) {
   if (!plugin || !plugin->plugin_data) return false;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
@@ -820,14 +858,7 @@ bool CLAP_ABI extGuiCreate(const clap_plugin_t* plugin, const char* api, bool is
   delete p->guiWindow;
   p->guiWindow = nullptr;
 
-  wdf_phase90_gui::GuiCallbacks cb{};
-  cb.ctx = p;
-  cb.getParam = guiGetParam;
-  cb.beginGesture = guiBeginGesture;
-  cb.setParam = guiSetParam;
-  cb.endGesture = guiEndGesture;
-  cb.getTelemetry = guiGetTelemetry;
-
+  const auto cb = guiCallbacks(p);
   p->guiWindow = new (std::nothrow) wdf_phase90_gui::WdfPhase90GuiWindow(cb);
   if (!p->guiWindow) return false;
   if (!p->guiWindow->create(api, is_floating)) {
@@ -1149,7 +1180,10 @@ const void* CLAP_ABI pluginGetExtension(const clap_plugin_t* /*plugin*/, const c
   return nullptr;
 }
 
-void CLAP_ABI pluginOnMainThread(const clap_plugin_t* /*plugin*/) {}
+void CLAP_ABI pluginOnMainThread(const clap_plugin_t* plugin) {
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (p->retryScheduled.exchange(false)) p->requestHostFlush();
+}
 
 // ---------------------------------------------------------------------------
 // Plugin Descriptor, Factory & Entry Point

@@ -296,6 +296,7 @@ class WdfPhase90GuiRenderer {
 
   void applyPreset(uint32_t presetIndex) noexcept {
     if (presetIndex >= kFactoryPresetCount) return;
+    if (callbacks_.beginBatch && !callbacks_.beginBatch(callbacks_.ctx, 13u * 3u)) return;
     const FactoryPreset& pr = kFactoryPresets[presetIndex];
     activePresetIndex_ = static_cast<int32_t>(presetIndex);
 
@@ -313,6 +314,7 @@ class WdfPhase90GuiRenderer {
     emitDiscreteClick(kGuiParamAnalogWarmth, pr.analogWarmth);
     emitDiscreteClick(kGuiParamMix, pr.mix);
     emitDiscreteClick(kGuiParamStereoPhaseDeg, pr.stereoPhaseDeg);
+    if (callbacks_.commitBatch) callbacks_.commitBatch(callbacks_.ctx);
   }
 
   // -------------------------------------------------------------------------
@@ -348,11 +350,13 @@ class WdfPhase90GuiRenderer {
  private:
   // Send the voicing as explicit gestures, so the host sees all changed values.
   void selectVoicing(bool vintage) noexcept {
+    if (callbacks_.beginBatch && !callbacks_.beginBatch(callbacks_.ctx, 5u * 3u)) return;
     emitDiscreteClick(kGuiParamProfile, vintage);
     emitDiscreteClick(kGuiParamJfetModel, vintage);
     emitDiscreteClick(kGuiParamLfoShape, vintage);
     emitDiscreteClick(kGuiParamJfetSpread, vintage ? 0.03 : 0.0);
     emitDiscreteClick(kGuiParamAnalogWarmth, vintage);
+    if (callbacks_.commitBatch) callbacks_.commitBatch(callbacks_.ctx);
   }
 
   void initLayout() noexcept {
@@ -463,7 +467,8 @@ class WdfPhase90GuiRenderer {
 
   // Magnitude of the ideal dry + cascaded all-pass sum at frozen gate voltage.
   // This is the modulation shape, not an FFT of the nonlinear output.
-  void response(float* dst, const double* p, double volts, double fs) noexcept {
+  double previousRate_ = 0;
+  void response(float* dst, const double* p, double volts, double fs, double highHz) noexcept {
     using namespace wdf_phase90;
     double tau[4]{};
     const int n=static_cast<int>(detail::clampD(p[kGuiParamStages],1,4));
@@ -477,7 +482,7 @@ class WdfPhase90GuiRenderer {
       tau[i]=2*fs*MXRPhase90WdfCore::C2/(g+1/MXRPhase90WdfCore::R5);
     }
     for(int j=0;j<points;j++){
-      const double hz=100*std::pow(100.,j/double(points-1));
+      const double hz=100*std::pow(highHz/100.,j/double(points-1));
       const double f=std::tan(kPi*hz/fs);
       double angle=0;
       for(int i=0;i<n;i++) angle+=std::atan(f*tau[i]);
@@ -494,23 +499,27 @@ class WdfPhase90GuiRenderer {
     fillRoundedRectGradient(225,10,725,201,12,0xff443930,0xff0f0e0c);
     fillRoundedRectGradient(230,15,715,191,8,0xff110f0c,0xff24160e);
     for(int y=58;y<=178;y+=24) fillRect(241,y,693,1,0xff402719);
+    const double fs = std::isfinite(t.sampleRate) && t.sampleRate > 0 ? t.sampleRate : 48000.;
+    const double highHz = fs < 20000 ? fs * 0.5 : 10000.;
+    if (fs != previousRate_) { count_ = 0; previousRate_ = fs; }
+    if (highHz <= 100) return; // No band above the display floor.
     const int ticks[]={100,200,500,1000,2000,5000,10000};
     const char* names[]={"100","200","500","1K","2K","5K","10K"};
     for(int i=0;i<7;i++){
-      const int x=247+int(342*std::log10(ticks[i]/100.)+0.5);
+      if (ticks[i] > highHz) break;
+      const int x=247+int(684*std::log10(ticks[i]/100.)/std::log10(highHz/100.)+0.5);
       fillRect(x,51,1,129,0xff51311b);
       drawTextCentered(float(x),188,names[i],1,0xffe8b785);
     }
-    const double fs=t.sampleRate>20000?t.sampleRate:48000;
     head_=(head_+1)%trails;
     if(count_<trails) ++count_;
-    response(history_[head_],p,t.lfoVoltageV,fs);
+    response(history_[head_],p,t.lfoVoltageV,fs,highHz);
     for(int i=count_-1;i>0;i--)
       trace(history_[(head_+trails-i)%trails],99-i*3.35f,1,
             detail::lerpColor(0xff27160e,0xffea6516,1-i/float(trails)));
     if(p[kGuiParamStereoPhaseDeg]>0){
       float right[points];
-      response(right,p,t.rightVoltageV,fs);
+      response(right,p,t.rightVoltageV,fs,highHz);
       trace(right,99,1.3f,0xffffe5ad);
     }
     trace(history_[head_],99,2.4f,fire);
