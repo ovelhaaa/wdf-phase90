@@ -1,6 +1,6 @@
 {
   "schemaVersion": "4.2.0",
-  "generatedAt": "2026-12-17T01:52:31.086Z",
+  "generatedAt": "2026-12-17T02:37:29.211Z",
   "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
   "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
   "clapBinaryBytes": 48040,
@@ -12,9 +12,9 @@
   "status": "pass",
   "stereoBenchmark48k": {
     "quantumFrames": 128,
-    "avgQuantumMs": 0.029831,
-    "budgetUtilizationPct": 1.1186,
-    "realtimeFactor": 89.39
+    "avgQuantumMs": 0.030306,
+    "budgetUtilizationPct": 1.1365,
+    "realtimeFactor": 87.99
   },
   "checks": [
     {

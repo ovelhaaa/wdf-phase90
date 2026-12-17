@@ -1,11 +1,20 @@
 cmake_minimum_required(VERSION 3.20)
-
-# Match clap-wrapper's static MSVC runtime consistently across ALL targets on Windows
-if(MSVC AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
-  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-endif()
+cmake_policy(SET CMP0091 NEW)
 
 project(WDFPhase90Plugin VERSION 0.4.2 LANGUAGES C CXX)
+
+# Match clap-wrapper's static MSVC runtime consistently across ALL targets on Windows
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
+endif()
+
+# Enable Objective-C / Objective-C++ at root scope on macOS so clap-wrapper VST3 targets compile .mm sources
+if(APPLE)
+  if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "" FORCE)
+  endif()
+  enable_language(OBJC OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,7 +58,8 @@ if(WDF_BUILD_CLAP_WRAPPER)
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/../cpp
   )
-  target_link_libraries(wdf_phase90_clap_impl PRIVATE clap)
+  # PUBLIC so make_clapfirst_plugins's ENTRY_SOURCE target (WDFPhase90_clap) inherits <clap/clap.h>
+  target_link_libraries(wdf_phase90_clap_impl PUBLIC clap)
 
   if(MSVC)
     target_compile_options(wdf_phase90_clap_impl PRIVATE /W4 /O2 /D_CRT_SECURE_NO_WARNINGS)

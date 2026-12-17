@@ -82,15 +82,27 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist-plugins | Out-Null
-          Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" | Copy-Item -Destination dist-plugins -Recurse -Force
-          Get-ChildItem -Path build-plugin -Recurse -Filter "*.vst3" | Copy-Item -Destination dist-plugins -Recurse -Force
+          Get-ChildItem -Path build-plugin -Recurse | Where-Object {
+            ($_.Name -like "*.clap" -or $_.Name -like "*.vst3") -and
+            $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" -and
+            $_.Parent.FullName -notmatch "\.(clap|vst3)([\\/]|$)"
+          } | ForEach-Object {
+            Write-Host "Staging: $($_.FullName)"
+            Copy-Item -Path $_.FullName -Destination dist-plugins -Recurse -Force
+          }
           Get-ChildItem -Path dist-plugins -Recurse
 
       - name: Stage distributable plugin bundles (Linux / macOS)
         if: runner.os != 'Windows'
         run: |
           mkdir -p dist-plugins
-          find build-plugin \( -name "*.clap" -o -name "*.vst3" -o -name "*.component" \) -maxdepth 5 -exec cp -R {} dist-plugins/ \;
+          find build-plugin -maxdepth 4 \
+            -not -path "*/_deps/*" \
+            -not -path "*/cpm/*" \
+            -not -path "*/*.clap/*" \
+            -not -path "*/*.vst3/*" \
+            \( -name "*.clap" -o -name "*.vst3" \) \
+            -exec cp -R {} dist-plugins/ \;
           ls -la dist-plugins
 
       - name: Upload ${{ matrix.platform }} Plugin Artifacts (CLAP + VST3)
