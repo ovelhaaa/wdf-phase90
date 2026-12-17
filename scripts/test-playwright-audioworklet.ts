@@ -313,15 +313,13 @@ async function main() {
     const page = await browser.newPage();
     const audioPageErrors: string[] = [];
     page.on('pageerror', (err: Error) => audioPageErrors.push(err.message));
+    await page.addInitScript('window.__name = window.__name || function(t) { return t; };');
     await page.goto(`${server.url}/wdf-phase90/`, { waitUntil: 'networkidle' });
 
-    const browserResult: {
-      offlineCheck: OfflineWorkletCheck;
-      liveMetrics: LiveWorkletMetrics;
-      errors: string[];
-    } = await page.evaluate(async (relativeWorkletPath: string) => {
-      const errors: string[] = [];
-      const workletUrl = new URL(`./${relativeWorkletPath}`, window.location.href).href;
+    // Use a plain JS script string so tsx/esbuild keepNames (__name) transforms never leak into browser evaluate()
+    const evalScript = `(async function(relativeWorkletPath) {
+      const errors = [];
+      const workletUrl = new URL('./' + relativeWorkletPath, window.location.href).href;
 
       // --- A) OfflineAudioContext AudioWorklet verification (48 kHz, 0.25 s = 12,000 samples) ---
       const offlineSampleRate = 48000;
@@ -365,7 +363,7 @@ async function main() {
         }
       }
       const offRms = Math.sqrt(offSumSq / Math.max(1, ch0.length));
-      const offlineCheck: OfflineWorkletCheck = {
+      const offlineCheck = {
         sampleRate: offlineSampleRate,
         renderedFrames: ch0.length,
         peakAbs: Number(offPeak.toFixed(6)),
@@ -387,7 +385,7 @@ async function main() {
       const gain = ctx.createGain();
       gain.gain.value = 0.25;
       const muteOut = ctx.createGain();
-      muteOut.gain.value = 1e-6; // Near-silent sink (combined with --mute-audio) so Chromium never elides the graph
+      muteOut.gain.value = 1e-6;
 
       const node = new AudioWorkletNode(ctx, 'wdf-phase90-processor', {
         numberOfInputs: 1,
@@ -404,13 +402,13 @@ async function main() {
         },
       });
 
-      let latestSnapshot: any = null;
+      let latestSnapshot = null;
       let telemetryEventsReceived = 0;
       let scopeEventsReceived = 0;
       let bypassTransitionObserved = false;
       let presetSwitchObserved = false;
 
-      node.port.onmessage = (ev: MessageEvent) => {
+      node.port.onmessage = function(ev) {
         const msg = ev.data;
         if (!msg) return;
         if (msg.type === 'telemetry') {
@@ -421,7 +419,7 @@ async function main() {
         } else if (msg.type === 'scope') {
           scopeEventsReceived++;
         } else if (msg.type === 'processorError') {
-          errors.push(`processorError(${msg.code}): ${msg.message}`);
+          errors.push('processorError(' + msg.code + '): ' + msg.message);
         }
       };
 
@@ -431,10 +429,11 @@ async function main() {
       muteOut.connect(ctx.destination);
       osc.start();
 
-      // Exercise live real-time parameter automation, preset switch, and bypass toggle
-      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      function sleep(ms) {
+        return new Promise(function(resolve) { setTimeout(resolve, ms); });
+      }
       await sleep(350);
-      node.port.postMessage({ type: 'setParam', id: 0, value: 3.5 }); // LFO speed automation
+      node.port.postMessage({ type: 'setParam', id: 0, value: 3.5 });
       await sleep(250);
       node.port.postMessage({
         type: 'applyPresetAtomic',
@@ -461,34 +460,40 @@ async function main() {
       osc.stop();
       await ctx.close();
 
-      const snap = latestSnapshot ?? {};
-      const timing = snap.timing ?? {};
-      const liveMetrics: LiveWorkletMetrics = {
-        sampleRate: snap.sampleRate ?? ctx.sampleRate,
-        framesProcessed: snap.framesProcessed ?? 0,
-        quantaMeasured: timing.quantaMeasured ?? 0,
-        quantumBudgetMs: timing.quantumBudgetMs ?? (128 / 48000) * 1000,
-        avgMs: timing.avgMs ?? 0,
-        medianMs: timing.medianMs ?? 0,
-        p95Ms: timing.p95Ms ?? 0,
-        p99Ms: timing.p99Ms ?? 0,
-        maxMs: timing.maxMs ?? 0,
-        budgetUtilizationPct: timing.budgetUtilizationPct ?? 0,
-        quantaOverBudget: timing.quantaOverBudget ?? 0,
+      const snap = latestSnapshot || {};
+      const timing = snap.timing || {};
+      const liveMetrics = {
+        sampleRate: snap.sampleRate || ctx.sampleRate,
+        framesProcessed: snap.framesProcessed || 0,
+        quantaMeasured: timing.quantaMeasured || 0,
+        quantumBudgetMs: timing.quantumBudgetMs || (128 / 48000) * 1000,
+        avgMs: timing.avgMs || 0,
+        medianMs: timing.medianMs || 0,
+        p95Ms: timing.p95Ms || 0,
+        p99Ms: timing.p99Ms || 0,
+        maxMs: timing.maxMs || 0,
+        budgetUtilizationPct: timing.budgetUtilizationPct || 0,
+        quantaOverBudget: timing.quantaOverBudget || 0,
         timingAvailable: Boolean(timing.timingAvailable),
-        nonFiniteInputCount: snap.nonFiniteInputCount ?? 0,
-        nonFiniteOutputCount: snap.nonFiniteOutputCount ?? 0,
-        processorErrorCount: snap.processorErrorCount ?? 0,
-        outputPeakAbs: snap.outputPeakAbs ?? 0,
-        outputRms: snap.outputRms ?? 0,
-        telemetryEventsReceived,
-        scopeEventsReceived,
-        bypassTransitionObserved,
-        presetSwitchObserved,
+        nonFiniteInputCount: snap.nonFiniteInputCount || 0,
+        nonFiniteOutputCount: snap.nonFiniteOutputCount || 0,
+        processorErrorCount: snap.processorErrorCount || 0,
+        outputPeakAbs: snap.outputPeakAbs || 0,
+        outputRms: snap.outputRms || 0,
+        telemetryEventsReceived: telemetryEventsReceived,
+        scopeEventsReceived: scopeEventsReceived,
+        bypassTransitionObserved: bypassTransitionObserved,
+        presetSwitchObserved: presetSwitchObserved,
       };
 
-      return { offlineCheck, liveMetrics, errors };
-    }, workletAsset);
+      return { offlineCheck: offlineCheck, liveMetrics: liveMetrics, errors: errors };
+    })(${JSON.stringify(workletAsset)})`;
+
+    const browserResult: {
+      offlineCheck: OfflineWorkletCheck;
+      liveMetrics: LiveWorkletMetrics;
+      errors: string[];
+    } = await page.evaluate(evalScript);
 
     await page.close();
 

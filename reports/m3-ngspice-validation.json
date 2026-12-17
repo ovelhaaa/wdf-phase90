@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-17T00:37:01.474Z",
+  "generatedAt": "2026-12-17T01:27:30.516Z",
   "status": "unavailable",
   "ngspiceBinary": null,
   "note": "ngspice binary is not installed in this environment. Install ngspice (e.g. apt-get install ngspice) to execute references/spice/mxr_phase90_ideal.cir."

@@ -30,8 +30,8 @@ Vref vref 0 DC 5.1
 Vin vin 0 DC 0 AC 1 SIN(0 1.0 1000)
 
 * --- External Asymmetric Triangle LFO (2 Hz, 65% rising duty, 3.10 V..3.40 V) ---
-* T = 0.5 s, rise = 0.325 s, fall = 0.175 s
-Vlfo vlfo 0 PULSE(3.10 3.40 0 0.325 0.175 1n 0.5)
+* Exact PWL over [0, 1.0 s]: rise 0.325 s, fall 0.175 s, period 0.5 s
+Vlfo vlfo 0 PWL(0 3.10 0.325 3.40 0.5 3.10 0.825 3.40 1.0 3.10)
 
 * --- 2N5952 JFET Model (DAFx-24 Table 1) ---
 .model J2N5952_DAFX24 NJF(VTO=-2.021 BETA=1.3139995e-3 LAMBDA=4e-3)

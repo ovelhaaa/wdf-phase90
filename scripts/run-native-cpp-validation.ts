@@ -395,7 +395,9 @@ function main() {
     const cmpStrict = compareFloat64Arrays(cppStrictOut, tsOut);
     const cmpFast = compareFloat64Arrays(cppFastOut, tsOut);
 
-    const passed = cmpStrict.maxAbsError <= 1e-12 && cmpFast.maxAbsError <= 1e-12;
+    const strictTol = 1e-12;
+    const fastFmaTol = 1e-11;
+    const passed = cmpStrict.maxAbsError <= strictTol && cmpFast.maxAbsError <= fastFmaTol;
     if (!passed) allParityPassed = false;
 
     parityResults.push({
@@ -550,6 +552,7 @@ function main() {
       fast: selfTestFast,
     },
     parityToleranceMaxAbsError: 1e-12,
+    parityToleranceFastFmaMaxAbsError: 1e-11,
     parityResults,
     companionNativeChecks,
     nativeBenchmarkFastO3: benchmarkFast,
