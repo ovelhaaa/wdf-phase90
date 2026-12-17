@@ -866,11 +866,25 @@ const void* CLAP_ABI entryGetFactory(const char* factory_id) {
 
 extern "C" {
 
+bool CLAP_ABI wdf_phase90_entry_init(const char* plugin_path) {
+  return entryInit(plugin_path);
+}
+
+void CLAP_ABI wdf_phase90_entry_deinit(void) {
+  entryDeinit();
+}
+
+const void* CLAP_ABI wdf_phase90_entry_get_factory(const char* factory_id) {
+  return entryGetFactory(factory_id);
+}
+
+#ifndef WDF_CLAP_SEPARATE_ENTRY
 CLAP_EXPORT extern const clap_plugin_entry_t clap_entry = {
     CLAP_VERSION_INIT,
-    entryInit,
-    entryDeinit,
-    entryGetFactory,
+    wdf_phase90_entry_init,
+    wdf_phase90_entry_deinit,
+    wdf_phase90_entry_get_factory,
 };
+#endif
 
 } // extern "C"

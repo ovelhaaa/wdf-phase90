@@ -1,9 +1,9 @@
 {
   "schemaVersion": "4.2.0",
-  "generatedAt": "2026-12-17T01:46:45.571Z",
+  "generatedAt": "2026-12-17T01:52:31.086Z",
   "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
   "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
-  "clapBinaryBytes": 48072,
+  "clapBinaryBytes": 48040,
   "pluginId": "io.github.ovelhaaa.wdf-phase90",
   "pluginName": "WDF Phase 90",
   "pluginVersion": "0.4.2",
@@ -12,9 +12,9 @@
   "status": "pass",
   "stereoBenchmark48k": {
     "quantumFrames": 128,
-    "avgQuantumMs": 0.031462,
-    "budgetUtilizationPct": 1.1798,
-    "realtimeFactor": 84.76
+    "avgQuantumMs": 0.029831,
+    "budgetUtilizationPct": 1.1186,
+    "realtimeFactor": 89.39
   },
   "checks": [
     {
