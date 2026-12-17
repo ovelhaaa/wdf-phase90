@@ -11,8 +11,8 @@
 
 namespace wdf_phase90_gui {
 
-inline constexpr uint32_t kLogicalWidth = 760u;
-inline constexpr uint32_t kLogicalHeight = 440u;
+inline constexpr uint32_t kLogicalWidth = 960u;
+inline constexpr uint32_t kLogicalHeight = 500u;
 
 enum GuiParamId : uint32_t {
   kGuiParamSpeedHz = 0,
@@ -33,6 +33,7 @@ enum GuiParamId : uint32_t {
 };
 
 struct GuiTelemetry {
+  float rightVoltageV = 3.25f;
   float lfoPhase = 0.0f;       // [0, 1)
   float lfoVoltageV = 3.25f;   // Instantaneous V_LFO (V)
   float rJfetOhms = 12000.0f;  // Instantaneous JFET channel resistance (Ohms)
@@ -44,6 +45,9 @@ struct GuiTelemetry {
 
 struct GuiCallbacks {
   void* ctx = nullptr;
+  // Optional SPSC transaction for multi-control edits on the GUI thread.
+  bool (*beginBatch)(void* ctx, uint32_t events) = nullptr;
+  void (*commitBatch)(void* ctx) = nullptr;
   double (*getParam)(void* ctx, uint32_t paramId) = nullptr;
   void (*beginGesture)(void* ctx, uint32_t paramId) = nullptr;
   void (*setParam)(void* ctx, uint32_t paramId, double value) = nullptr;

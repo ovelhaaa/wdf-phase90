@@ -56,6 +56,15 @@ function main() {
     { stdio: 'inherit' }
   );
 
+  // Exercise the actual GUI producer and CLAP consumer under backpressure.
+  execSync(
+    'g++ -std=c++17 -O2 -Wall -Wextra -Werror -Inative/plugin/offline_clap_compat ' +
+      '-Inative/cpp -Inative/plugin native/plugin/gui_queue_test.cpp ' +
+      'native/plugin/gui/wdf_phase90_gui_platform.cpp -o references/cache/gui_queue_test ' +
+      '&& references/cache/gui_queue_test',
+    { stdio: 'inherit' }
+  );
+
   // 2. Build CLAP host conformance, GUI & parity test runner
   execSync(
     `g++ -std=c++17 -O3 -Wall -Wextra -Werror ` +

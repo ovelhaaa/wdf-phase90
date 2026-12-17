@@ -1,4 +1,8 @@
-# WDF MXR Phase 90 Simulator
+# Duna Stereo Phaser
+
+![Duna native editor](docs/images/plugin-ui-reference.png)
+
+[Desktop plugin and installation](docs/M4_DESKTOP_PLUGIN.md) · CLAP and VST3. The web simulator and scientific validation tools retain their WDF Phase 90 names.
 
 A scientifically grounded, Wave Digital Filter (WDF) virtual-analog simulation of the 1974 **MXR Phase 90** guitar phaser pedal, implementing the time-varying JFET resistor formulation of Giampiccolo et al. (DAFx-24) with an interactive studio UI, offline Reference Listening Lab, and reproducible automated validation suite.
 

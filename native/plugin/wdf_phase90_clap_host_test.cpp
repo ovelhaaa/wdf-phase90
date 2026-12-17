@@ -627,6 +627,18 @@ int main(int argc, char** argv) {
       int beginCount = 0;
       int valueCount = 0;
       int endCount = 0;
+      unsigned events[15]{};
+      unsigned count = 0;
+      void record(unsigned id, unsigned type) {
+        if (count < 15) events[count] = id * 3 + type;
+        ++count;
+      }
+      bool ordered() const {
+        constexpr unsigned ids[] = {1, 2, 6, 9, 10};
+        for (unsigned i = 0; i < 15; ++i)
+          if (events[i] != ids[i / 3] * 3 + i % 3) return false;
+        return count == 15;
+      }
     } uiBridge;
 
     wdf_phase90_gui::GuiCallbacks cb{};
@@ -635,17 +647,20 @@ int main(int argc, char** argv) {
       const auto* b = static_cast<const MockUiBridge*>(ctx);
       return (id < wdf_phase90_gui::kGuiParamCount) ? b->params[id] : 0.0;
     };
-    cb.beginGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+    cb.beginGesture = [](void* ctx, uint32_t id) noexcept {
+      static_cast<MockUiBridge*>(ctx)->record(id, 0);
       static_cast<MockUiBridge*>(ctx)->beginCount++;
     };
     cb.setParam = [](void* ctx, uint32_t id, double val) noexcept {
       auto* b = static_cast<MockUiBridge*>(ctx);
       if (id < wdf_phase90_gui::kGuiParamCount) {
         b->params[id] = val;
+        b->record(id, 1);
         b->valueCount++;
       }
     };
-    cb.endGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+    cb.endGesture = [](void* ctx, uint32_t id) noexcept {
+      static_cast<MockUiBridge*>(ctx)->record(id, 2);
       static_cast<MockUiBridge*>(ctx)->endCount++;
     };
     cb.getTelemetry = [](void* /*ctx*/, wdf_phase90_gui::GuiTelemetry* out) noexcept {
@@ -665,31 +680,31 @@ int main(int argc, char** argv) {
     const uint32_t* fb = renderer.framebuffer();
     bool renderOk = (fb != nullptr);
     if (renderOk) {
-      // Sample MXR tangerine panel pixel (60, 120) vs dark oscilloscope CRT corner (266, 98)
+      // Sample Duna ivory panel pixel (60, 120) vs dark oscilloscope CRT corner (266, 98)
       const uint32_t orangePx = fb[120u * wdf_phase90_gui::kLogicalWidth + 60u];
       const uint32_t scopePx = fb[98u * wdf_phase90_gui::kLogicalWidth + 266u];
       const uint32_t oR = (orangePx >> 16) & 0xFFu;
       const uint32_t oB = orangePx & 0xFFu;
       const uint32_t sR = (scopePx >> 16) & 0xFFu;
       const uint32_t sG = (scopePx >> 8) & 0xFFu;
-      renderOk = (oR > 180u && oB < 80u && sR < 35u && sG < 40u);
+      renderOk = (oR > 180u && oB > 150u && sR < 35u && sG < 40u);
     }
 
     // Drag hero SPEED knob up 40 px -> emits BEGIN, VALUE, END and increases Speed > 2.0 Hz
-    renderer.onMouseDown(125.0f, 194.0f, false);
-    renderer.onMouseMove(125.0f, 154.0f, false);
+    renderer.onMouseDown(112.0f, 258.0f, false);
+    renderer.onMouseMove(112.0f, 218.0f, false);
     renderer.onMouseUp();
     const bool dragOk = (uiBridge.beginCount == 1 && uiBridge.endCount == 1 &&
                          uiBridge.valueCount >= 1 && uiBridge.params[0] > 3.0);
 
     // Double-click SPEED knob -> resets to canonical 2.0 Hz
-    renderer.onMouseDown(125.0f, 194.0f, true);
+    renderer.onMouseDown(112.0f, 258.0f, true);
     const bool resetOk = (std::fabs(uiBridge.params[0] - 2.0) < 1e-6);
 
-    // Cycle all 10 factory presets via Next button '>' (566, 27)
+    // Cycle all 10 factory presets via Next button '>' (520, 32)
     bool presetsOk = true;
     for (uint32_t pIdx = 1u; pIdx <= wdf_phase90_gui::kFactoryPresetCount; ++pIdx) {
-      renderer.onMouseDown(566.0f, 27.0f, false);
+      renderer.onMouseDown(520.0f, 32.0f, false);
       renderer.render();
       const uint32_t expectedIdx = pIdx % wdf_phase90_gui::kFactoryPresetCount;
       const auto& pr = wdf_phase90_gui::kFactoryPresets[expectedIdx];
@@ -702,17 +717,33 @@ int main(int argc, char** argv) {
       }
     }
 
-    // Click metallic stomp footswitch (125, 354) to toggle Bypass ON then OFF
-    renderer.onMouseDown(125.0f, 354.0f, false);
+    // Click orange bypass key to toggle Bypass ON then OFF
+    renderer.onMouseDown(94.0f, 447.0f, false);
     const bool bypOn = (uiBridge.params[13] >= 0.5);
-    renderer.onMouseDown(125.0f, 354.0f, false);
+    renderer.onMouseDown(94.0f, 447.0f, false);
     const bool bypOff = (uiBridge.params[13] < 0.5);
 
-    const bool ok = renderOk && dragOk && resetOk && presetsOk && bypOn && bypOff;
+    uiBridge.count = 0;
+    renderer.onMouseDown(320,420,false);
+    bool voicingOk = uiBridge.ordered() && uiBridge.params[1]==1 && uiBridge.params[2]==1 &&
+                     uiBridge.params[6]==1 && uiBridge.params[9]==0.03 && uiBridge.params[10]==1;
+    uiBridge.count = 0;
+    renderer.onMouseDown(250,420,false);
+    voicingOk = voicingOk && uiBridge.ordered() && uiBridge.params[1]==0 && uiBridge.params[2]==0 &&
+                uiBridge.params[6]==0 && uiBridge.params[9]==0 && uiBridge.params[10]==0;
+    renderer.onMouseWheel(889,285,-1,false);
+    renderer.render();
+    const bool mixOk = uiBridge.params[11]<1 && renderer.activePresetIndex()==-1;
+    renderer.onMouseDown(889,285,true);
+    renderer.onMouseWheel(769,285,1,false);
+    renderer.render();
+    const bool stereoOk = uiBridge.params[12]>0 && renderer.activePresetIndex()==-1;
+    const bool ok = renderOk && dragOk && resetOk && presetsOk && bypOn && bypOff &&
+                    voicingOk && mixOk && stereoOk && uiBridge.beginCount==uiBridge.endCount;
     char detailBuf[160];
     if (ok) {
       std::snprintf(detailBuf, sizeof(detailBuf),
-                    "760x440 BGRA faceplate + drag/reset gestures + 10 presets + bypass");
+                    "960x500 BGRA faceplate + drag/reset gestures + 10 presets + bypass");
     } else {
       std::snprintf(detailBuf, sizeof(detailBuf),
                     "failed subchecks: render=%d drag=%d reset=%d presets=%d bypOn=%d bypOff=%d",

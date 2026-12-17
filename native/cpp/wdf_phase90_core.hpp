@@ -320,6 +320,13 @@ class MXRPhase90WdfCoreT {
     lfoSmoothState_ = lfoOffsetState_ + lfoAmplitudeState_ * evaluateTriangle(lfoPhase_);
   }
 
+  // Read-only, at the end of a render block on the audio thread.
+  static constexpr double kDeltas[4] = {-0.65, 0.75, -0.35, 0.45};
+  double getLfoVoltage() const noexcept {
+    if (lfoShapeId_ == 1 || lfoFrozen_) return static_cast<double>(lfoSmoothState_);
+    return static_cast<double>(lfoOffsetState_ + lfoAmplitudeState_ * evaluateTriangle(lfoPhase_));
+  }
+
   double getLfoPhase() const noexcept { return static_cast<double>(lfoPhase_); }
 
   WdfStatusCode setParameterChecked(int32_t parameterId, double value) noexcept {
@@ -679,7 +686,7 @@ class MXRPhase90WdfCoreT {
   }
 
   void updateStageJfetParams() noexcept {
-    static constexpr double kDeltas[4] = {-0.65, 0.75, -0.35, 0.45};
+
     for (int u = 0; u < 4; ++u) {
       stageVp_[u] = static_cast<SignalT>(jfetVp_ * (1.0 + jfetMatchingSpread_ * kDeltas[u]));
       stageIS0_[u] = static_cast<SignalT>(jfetIS0_ * (1.0 - jfetMatchingSpread_ * kDeltas[u]));
