@@ -124,7 +124,7 @@ function runNgspiceValidation(): Record<string, unknown> {
 
   mkdirSync('references/cache', { recursive: true });
   const rawTxtPath = 'references/cache/spice_ideal_tran_96k.txt';
-  execSync('ngspice -b references/spice/mxr_phase90_ideal.cir', { stdio: 'pipe' });
+  runCmdChecked('ngspice -b references/spice/mxr_phase90_ideal.cir');
 
   if (!existsSync(rawTxtPath)) {
     throw new Error(`ngspice finished but did not produce ${rawTxtPath}`);
@@ -232,6 +232,20 @@ const FAUST_DRIVER_CPP = `
 #define FAUSTFLOAT double
 #endif
 
+#ifndef RESTRICT
+#define RESTRICT __restrict__
+#endif
+
+#if __has_include(<faust/dsp/dsp.h>) && __has_include(<faust/gui/UI.h>) && __has_include(<faust/gui/meta.h>)
+#include <faust/dsp/dsp.h>
+#include <faust/gui/meta.h>
+#include <faust/gui/UI.h>
+#if __has_include(<faust/gui/MapUI.h>)
+#include <faust/gui/MapUI.h>
+#define HAS_FAUST_MAP_UI 1
+#endif
+#else
+struct Soundfile;
 struct Meta {
   virtual ~Meta() = default;
   virtual void declare(const char*, const char*) {}
@@ -250,6 +264,7 @@ struct UI {
   virtual void addNumEntry(const char*, FAUSTFLOAT*, FAUSTFLOAT, FAUSTFLOAT, FAUSTFLOAT, FAUSTFLOAT) {}
   virtual void addHorizontalBargraph(const char*, FAUSTFLOAT*, FAUSTFLOAT, FAUSTFLOAT) {}
   virtual void addVerticalBargraph(const char*, FAUSTFLOAT*, FAUSTFLOAT, FAUSTFLOAT) {}
+  virtual void addSoundfile(const char*, const char*, Soundfile**) {}
   virtual void declare(FAUSTFLOAT*, const char*, const char*) {}
 };
 
@@ -267,8 +282,13 @@ struct dsp {
   virtual dsp* clone() = 0;
   virtual void metadata(Meta*) = 0;
   virtual void compute(int, FAUSTFLOAT**, FAUSTFLOAT**) = 0;
+  virtual void compute(double, int count, FAUSTFLOAT** inputs, FAUSTFLOAT** outputs) {
+    compute(count, inputs, outputs);
+  }
 };
+#endif
 
+#ifndef HAS_FAUST_MAP_UI
 struct RateSetterUI : public UI {
   double targetRate;
   explicit RateSetterUI(double r) : targetRate(r) {}
@@ -283,6 +303,7 @@ struct RateSetterUI : public UI {
     }
   }
 };
+#endif
 
 #include "faust_mxr_phase90_dsp.hpp"
 
@@ -312,8 +333,19 @@ int main(int argc, char** argv) {
 
   FaustMXRPhase90 proc;
   proc.init(fs);
+#ifdef HAS_FAUST_MAP_UI
+  MapUI ui;
+  proc.buildUserInterface(&ui);
+  for (int p = 0; p < ui.getParamsCount(); ++p) {
+    const std::string addr = ui.getParamAddress(p);
+    if (addr.find("rate") != std::string::npos) {
+      ui.setParamValue(addr, static_cast<FAUSTFLOAT>(rateHz));
+    }
+  }
+#else
   RateSetterUI ui(rateHz);
   proc.buildUserInterface(&ui);
+#endif
 
   const int block = 256;
   for (size_t offset = 0; offset < n; offset += block) {
@@ -325,11 +357,26 @@ int main(int argc, char** argv) {
 
   FILE* fout = std::fopen(outPath, "wb");
   if (!fout) return 4;
-  std::fwrite(outBuf.data(), sizeof(double), n, fout);
+  if (std::fwrite(outBuf.data(), sizeof(double), n, fout) != n) {
+    std::fclose(fout);
+    return 5;
+  }
   std::fclose(fout);
   return 0;
 }
 `;
+
+function runCmdChecked(cmd: string): string {
+  try {
+    return execSync(cmd, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  } catch (err: any) {
+    const stderr = err?.stderr ? String(err.stderr).trim() : '';
+    const stdout = err?.stdout ? String(err.stdout).trim() : '';
+    throw new Error(
+      `Command failed (${cmd}): ${err?.message || err}\nSTDOUT: ${stdout.slice(0, 1200)}\nSTDERR: ${stderr.slice(0, 1200)}`
+    );
+  }
+}
 
 function runFaustValidation(): Record<string, unknown> {
   const faustPath = whichBinary('faust');
@@ -355,13 +402,14 @@ function runFaustValidation(): Record<string, unknown> {
   const driverCppPath = 'references/cache/faust_phase90_driver.cpp';
   const runnerBin = 'references/cache/faust_phase90_runner';
 
-  execSync(`faust -double -cn FaustMXRPhase90 -o ${hppPath} references/faust/mxr_phase90_ref.dsp`, {
-    stdio: 'pipe',
-  });
+  const customFaustLibDir = process.env.FAUST_LIBRARIES_DIR?.trim() || '/tmp/faustlibraries';
+  const faustIncludeFlag = existsSync(customFaustLibDir) ? `-I "${customFaustLibDir}"` : '';
+
+  runCmdChecked(
+    `faust ${faustIncludeFlag} -double -cn FaustMXRPhase90 -o ${hppPath} references/faust/mxr_phase90_ref.dsp`
+  );
   writeFileSync(driverCppPath, FAUST_DRIVER_CPP, 'utf-8');
-  execSync(`g++ -O2 -std=c++17 -Ireferences/cache ${driverCppPath} -o ${runnerBin}`, {
-    stdio: 'pipe',
-  });
+  runCmdChecked(`g++ -O2 -std=c++17 -Ireferences/cache ${driverCppPath} -o ${runnerBin}`);
 
   const examples: Array<{ id: string; lfoRateHz: number }> = [
     { id: 'example1', lfoRateHz: 0.365 },
@@ -501,8 +549,42 @@ function runFaustValidation(): Record<string, unknown> {
 
 function main() {
   const requireToolchains = process.argv.includes('--require-toolchains');
-  const ngspiceReport = runNgspiceValidation();
-  const faustReport = runFaustValidation();
+  let ngspiceReport: Record<string, unknown>;
+  let faustReport: Record<string, unknown>;
+
+  try {
+    ngspiceReport = runNgspiceValidation();
+  } catch (err: any) {
+    console.error('[ngspice error]', err?.message || err);
+    ngspiceReport = {
+      schemaVersion: '3.0.0',
+      generatedAt: new Date().toISOString(),
+      status: 'fail',
+      error: String(err?.message || err),
+    };
+    writeFileSync(
+      'reports/m3-ngspice-validation.json',
+      JSON.stringify(ngspiceReport, null, 2) + '\n',
+      'utf-8'
+    );
+  }
+
+  try {
+    faustReport = runFaustValidation();
+  } catch (err: any) {
+    console.error('[faust error]', err?.message || err);
+    faustReport = {
+      schemaVersion: '3.0.0',
+      generatedAt: new Date().toISOString(),
+      status: 'fail',
+      error: String(err?.message || err),
+    };
+    writeFileSync(
+      'reports/m3-faust-validation.json',
+      JSON.stringify(faustReport, null, 2) + '\n',
+      'utf-8'
+    );
+  }
 
   console.log('=== External Toolchain Validation (ngspice & Faust) ===');
   console.log(`ngspice: ${ngspiceReport.status}`);

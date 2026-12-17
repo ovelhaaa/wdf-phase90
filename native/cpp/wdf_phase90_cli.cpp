@@ -190,7 +190,7 @@ int runBenchmark() noexcept {
     inBuf[i] = 0.5 * std::sin(2.0 * kPi * 1000.0 * static_cast<double>(i) / 48000.0);
   }
 
-  volatile double sink = 0.0;
+  double sink = 0.0;
   std::printf("{\"sizeofBytes\":%zu,\"quantumSize\":%d,\"quantaMeasured\":%d,\"scenarios\":[",
               sizeof(MXRPhase90WdfCore), kQuantum, kQuanta);
 
@@ -218,13 +218,14 @@ int runBenchmark() noexcept {
 
     std::sort(timesMs, timesMs + kQuanta);
     const double avgMs = sumMs / static_cast<double>(kQuanta);
+    const double safeAvgMs = (avgMs > 1e-9) ? avgMs : 1e-9;
     const double medianMs = timesMs[kQuanta / 2];
     const double p95Ms = timesMs[static_cast<int>(kQuanta * 0.95)];
     const double p99Ms = timesMs[static_cast<int>(kQuanta * 0.99)];
     const double maxMs = timesMs[kQuanta - 1];
     const double budgetMs = (static_cast<double>(kQuantum) / kScenarios[s].fs) * 1000.0;
     const double budgetPct = (avgMs / budgetMs) * 100.0;
-    const double samplesPerSec = (static_cast<double>(kQuantum) / (avgMs * 1e-3));
+    const double samplesPerSec = (static_cast<double>(kQuantum) / (safeAvgMs * 1e-3));
     const double realtimeFactor = samplesPerSec / kScenarios[s].fs;
 
     if (s > 0) std::printf(",");
@@ -236,7 +237,8 @@ int runBenchmark() noexcept {
         budgetPct, samplesPerSec, realtimeFactor);
   }
 
-  std::printf("],\"sinkChecksum\":%.6e}\n", static_cast<double>(sink));
+  volatile double sinkGuard = std::isfinite(sink) ? sink : 0.0;
+  std::printf("],\"sinkChecksum\":%.6e}\n", static_cast<double>(sinkGuard));
   return 0;
 }
 

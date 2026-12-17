@@ -18,7 +18,7 @@
 
 import { execSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { MXRPhase90WDF } from '../src/dsp/wdfPhase90';
 import { decodeWavBuffer } from '../src/validation/wavCodec';
 import { runProgressiveAlignment } from '../src/validation/signalAlignment';
@@ -26,6 +26,18 @@ import {
   evaluateCompanionThresholds,
   findCompanionThreshold,
 } from '../src/validation/regressionThresholds';
+
+function runCmdChecked(cmd: string): string {
+  try {
+    return execSync(cmd, { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  } catch (err: any) {
+    const stdout = err?.stdout ? String(err.stdout).trim() : '';
+    const stderr = err?.stderr ? String(err.stderr).trim() : '';
+    throw new Error(
+      `Command failed: ${cmd}\n${err?.message || err}\nSTDOUT:\n${stdout.slice(0, 1500)}\nSTDERR:\n${stderr.slice(0, 1500)}`
+    );
+  }
+}
 
 interface ParityCase {
   id: string;
@@ -114,10 +126,10 @@ function runNativeParityBinary(
           : 3;
 
   const cmd = [
-    binaryPath,
+    `"${binaryPath}"`,
     '--parity',
-    inPath,
-    outPath,
+    `"${inPath}"`,
+    `"${outPath}"`,
     cfg.fs,
     cfg.speedHz,
     profileId,
@@ -133,7 +145,7 @@ function runNativeParityBinary(
     cfg.lfoFrozen ? 1 : 0,
   ].join(' ');
 
-  execSync(cmd, { stdio: 'pipe' });
+  runCmdChecked(cmd);
   const rawOut = readFileSync(outPath);
   const out = new Float64Array(
     rawOut.buffer.slice(rawOut.byteOffset, rawOut.byteOffset + rawOut.byteLength)
@@ -196,24 +208,24 @@ function main() {
     return;
   }
 
-  const strictBin = join(buildDir, 'wdf_phase90_cli_strict');
-  const fastBin = join(buildDir, 'wdf_phase90_cli_fast');
+  const strictBin = resolve(buildDir, 'wdf_phase90_cli_strict');
+  const fastBin = resolve(buildDir, 'wdf_phase90_cli_fast');
 
   // 1. Compile BOTH strict IEEE-754 (-ffp-contract=off) and FMA-enabled (-O3) builds
   //    Strictly enforcing -fno-exceptions -fno-rtti -Wall -Wextra -Werror (embedded MCU hygiene!)
   const strictFlags = '-std=c++17 -O3 -ffp-contract=off -fno-exceptions -fno-rtti -Wall -Wextra -Werror';
   const fastFlags = '-std=c++17 -O3 -fno-exceptions -fno-rtti -Wall -Wextra -Werror';
 
-  execSync(`g++ ${strictFlags} native/cpp/wdf_phase90_cli.cpp -o ${strictBin}`, { stdio: 'inherit' });
-  execSync(`g++ ${fastFlags} native/cpp/wdf_phase90_cli.cpp -o ${fastBin}`, { stdio: 'inherit' });
+  runCmdChecked(`g++ ${strictFlags} native/cpp/wdf_phase90_cli.cpp -o "${strictBin}"`);
+  runCmdChecked(`g++ ${fastFlags} native/cpp/wdf_phase90_cli.cpp -o "${fastBin}"`);
 
   // 2. Run native --self-test on both binaries
-  const selfTestStrict = JSON.parse(execSync(`${strictBin} --self-test`).toString().trim()) as {
+  const selfTestStrict = JSON.parse(runCmdChecked(`"${strictBin}" --self-test`).trim()) as {
     selfTest: string;
     sizeofBytes: number;
     goldenVectorsPassed: number;
   };
-  const selfTestFast = JSON.parse(execSync(`${fastBin} --self-test`).toString().trim()) as {
+  const selfTestFast = JSON.parse(runCmdChecked(`"${fastBin}" --self-test`).trim()) as {
     selfTest: string;
     sizeofBytes: number;
     goldenVectorsPassed: number;
@@ -513,8 +525,8 @@ function main() {
   }
 
   // 5. Run native -O3 benchmark
-  const benchmarkFast = JSON.parse(execSync(`${fastBin} --benchmark`).toString().trim());
-  const benchmarkStrict = JSON.parse(execSync(`${strictBin} --benchmark`).toString().trim());
+  const benchmarkFast = JSON.parse(runCmdChecked(`"${fastBin}" --benchmark`).trim());
+  const benchmarkStrict = JSON.parse(runCmdChecked(`"${strictBin}" --benchmark`).trim());
 
   const report = {
     schemaVersion: '4.0.0',

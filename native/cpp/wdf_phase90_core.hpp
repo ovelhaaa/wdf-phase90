@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 namespace wdf_phase90 {
 
@@ -402,7 +403,7 @@ class MXRPhase90WdfCore {
       case 30: return fs_;
       case 31: return initializeAtDcEquilibrium_ ? 1.0 : 0.0;
       case 41: return 0.0;
-      default: return NAN;
+      default: return std::numeric_limits<double>::quiet_NaN();
     }
   }
 
@@ -436,7 +437,8 @@ class MXRPhase90WdfCore {
     const double smAlpha = smAlpha_;
     const double invGC2 = invGC2_;
     const double rsGc2 = rsGc2_;
-    const int32_t activeStages = activeStages_;
+    const int32_t activeStages =
+        (activeStages_ < 1) ? 1 : (activeStages_ > 4 ? 4 : activeStages_);
     const int32_t jfetModelId = jfetModelId_;
     const double lambda = jfetLambda_;
 

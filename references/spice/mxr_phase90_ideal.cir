@@ -74,18 +74,15 @@ R7 n_sum 0 56k
 C3 n_sum vout_raw 47n
 R6d vout_raw 0 150k
 
-* --- Analyses ---
-.op
-.ac dec 200 20 20k
-.tran 10.4166667u 1.0 0.95 10.4166667u uic
-
+* --- Analyses (executed via .control for deterministic ngspice -b output) ---
 .control
   set filetype=ascii
+  set wr_singlescale
   op
   print v(v1) v(v2) v(vout_raw)
   tran 10.4166667u 1.0 0.95 10.4166667u
   wrdata references/cache/spice_ideal_tran_96k.txt v(vin) v(v1) v(v2) v(vout_raw) v(vlfo)
-  quit
+  quit 0
 .endc
 
 .end

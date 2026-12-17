@@ -35,10 +35,12 @@ jobs:
       - name: Install dependencies reproducibly
         run: bun install --frozen-lockfile
 
-      - name: Install ngspice & Faust native toolchains
+      - name: Install ngspice, Faust & latest grame-cncm/faustlibraries (for ve.mxrPhase90)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ngspice faust
+          rm -rf /tmp/faustlibraries
+          git clone --depth 1 https://github.com/grame-cncm/faustlibraries.git /tmp/faustlibraries
 
       - name: Fetch pinned DAFx-24 companion references & verify SHA-256
         run: npx tsx scripts/fetch-references.ts --strict
@@ -47,6 +49,8 @@ jobs:
         run: npx tsx scripts/inspect-references.ts --strict
 
       - name: Run automated ngspice Model A & Faust ve.mxrPhase90 cross-validation
+        env:
+          FAUST_LIBRARIES_DIR: /tmp/faustlibraries
         run: npx tsx scripts/run-external-toolchains.ts --require-toolchains
 
       - name: Run strict M3.1 external reference regression checks (fails if missing/corrupt/regressed)

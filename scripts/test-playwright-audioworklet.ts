@@ -22,7 +22,9 @@
 
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, extname, join, normalize } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 interface LiveWorkletMetrics {
   sampleRate: number;
@@ -174,6 +176,25 @@ async function main() {
   }
 
   const loadPlaywright = async (): Promise<PlaywrightModule | null> => {
+    const customPath = process.env.PLAYWRIGHT_MODULE_PATH?.trim();
+    if (customPath && existsSync(customPath)) {
+      try {
+        const req = createRequire(import.meta.url);
+        const mod = req(customPath) as PlaywrightModule;
+        if (mod && mod.chromium) return mod;
+      } catch {
+        // try ESM import below
+      }
+      try {
+        const entry = statSync(customPath).isDirectory()
+          ? join(customPath, 'index.mjs')
+          : customPath;
+        const mod = (await import(pathToFileURL(entry).href)) as unknown as PlaywrightModule;
+        if (mod && mod.chromium) return mod;
+      } catch {
+        // fall through
+      }
+    }
     try {
       const moduleName = 'playwright';
       return (await import(moduleName)) as unknown as PlaywrightModule;
@@ -212,6 +233,7 @@ async function main() {
         '--autoplay-policy=no-user-gesture-required',
         '--use-fake-ui-for-media-stream',
         '--use-fake-device-for-media-stream',
+        '--mute-audio',
         '--disable-gpu',
         '--no-sandbox',
       ],

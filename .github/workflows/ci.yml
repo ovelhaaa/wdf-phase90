@@ -85,10 +85,13 @@ jobs:
 
       - name: Install Playwright & Chromium for live AudioWorklet audio-thread verification
         run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
+          mkdir -p /tmp/pw-runner
+          npm --prefix /tmp/pw-runner install --no-audit --no-fund playwright
+          /tmp/pw-runner/node_modules/.bin/playwright install --with-deps chromium
 
       - name: Execute live Chromium AudioWorklet verification (root + /wdf-phase90/ subpath)
+        env:
+          PLAYWRIGHT_MODULE_PATH: /tmp/pw-runner/node_modules/playwright
         run: npx tsx scripts/test-playwright-audioworklet.ts --require-browser
 
       - name: Upload live Chromium AudioWorklet report
