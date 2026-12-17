@@ -1,14 +1,14 @@
-# M4.2 — Desktop Audio Plugin (CLAP + VST3 + AU)
+# M4.2 & M4.3 — Desktop Audio Plugin (CLAP + VST3 + Custom Hardware UI)
 
-The **WDF Phase 90** desktop audio plugin wraps the verified zero-allocation C++17 Wave Digital Filter core (`native/cpp/wdf_phase90_core.hpp`, Giampiccolo et al. DAFx-24) using a **CLAP-first** architecture (`free-audio/clap` v1.2.6 + `free-audio/clap-wrapper`).
+The **WDF Phase 90** desktop audio plugin wraps the verified zero-allocation C++17 Wave Digital Filter core (`native/cpp/wdf_phase90_core.hpp`, Giampiccolo et al. DAFx-24) using a **CLAP-first** architecture (`free-audio/clap` v1.2.6 + `free-audio/clap-wrapper`) paired with a **zero-dependency custom hardware-inspired UI (`CLAP_EXT_GUI`)** and **10 curated factory presets**.
 
-From a single C++17 source file (`native/plugin/wdf_phase90_clap.cpp`), CMake automatically compiles:
+From a single cross-platform C++17 codebase (`native/plugin/`), CMake automatically compiles:
 
-| Platform | Built Formats | Install Paths |
-|---|---|---|
-| **Windows (x64)** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** | CLAP: `C:\Program Files\Common Files\CLAP\`<br>VST3: `C:\Program Files\Common Files\VST3\` |
-| **Linux (x64)** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** | CLAP: `~/.clap/` or `/usr/lib/clap/`<br>VST3: `~/.vst3/` or `/usr/lib/vst3/` |
-| **macOS** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** + **`WDF Phase 90.component`** (AUv2) | CLAP: `~/Library/Audio/Plug-Ins/CLAP/`<br>VST3: `~/Library/Audio/Plug-Ins/VST3/`<br>AU: `~/Library/Audio/Plug-Ins/Components/` |
+| Platform | Built Formats | Native GUI Backend | Install Paths |
+|---|---|---|---|
+| **Windows (x64)** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** | Win32 child `HWND` + `StretchDIBits` (`user32` / `gdi32`, HiDPI aware) | CLAP: `C:\Program Files\Common Files\CLAP\`<br>VST3: `C:\Program Files\Common Files\VST3\` |
+| **Linux (x64)** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** | X11 child `Window` + `XPutImage` (`libX11` + `CLAP_EXT_TIMER_SUPPORT`) | CLAP: `~/.clap/` or `/usr/lib/clap/`<br>VST3: `~/.vst3/` or `/usr/lib/vst3/` |
+| **macOS** | **`WDF Phase 90.clap`** + **`WDF Phase 90.vst3`** | Cocoa `NSView` + `CGImage` (`Cocoa` / `CoreGraphics`, Retina ready) | CLAP: `~/Library/Audio/Plug-Ins/CLAP/`<br>VST3: `~/Library/Audio/Plug-Ins/VST3/` |
 
 ---
 
@@ -17,7 +17,18 @@ From a single C++17 source file (`native/plugin/wdf_phase90_clap.cpp`), CMake au
 - **Native CLAP (`.clap`)**: REAPER, Bitwig Studio, FL Studio (2024+), Studio One (6.5+), Renoise (3.5+), Carla, Element.
 - **VST3 (`.vst3`, built automatically via `clap-wrapper`)**: Ableton Live, Cubase / Nuendo, Audacity, Cakewalk, Waveform, REAPER, FL Studio, Studio One, Bitwig.
 
-You can download pre-built **Windows x64 (`.clap` + `.vst3`)**, **Linux x64**, and **macOS** bundles directly from the **`M4.2 Desktop Audio Plugin Build`** GitHub Actions workflow artifacts.
+Pre-built **Windows x64**, **Linux x64**, and **macOS** bundles are uploaded automatically by the **`M4.3 Desktop Audio Plugin Build`** GitHub Actions workflow.
+
+---
+
+## M4.3 Custom Hardware UI & Factory Presets (`760 × 440`)
+
+- **Zero-Dependency C++17 Renderer (`native/plugin/gui/wdf_phase90_gui_renderer.hpp`)**: Anti-aliased 32-bit BGRA software canvas with zero external GUI frameworks (no JUCE, Qt, or Cairo bloat).
+- **MXR Phase 90 Stompbox Hero Column**: Anodized tangerine enclosure with fluted **SPEED** knob (logarithmic taper `0.05–20 Hz`), live pulsing **LFO LED**, digital Hz readout, and metallic **BYPASS** stomp footswitch.
+- **Live LFO Oscilloscope & JFET Telemetry**: Real-time animated LFO sweep curve (reflecting live Duty & Pure Triangle / Curved Analog shape), live playhead marker, instantaneous `V_LFO`, `R_JFET`, notch break frequency (`f_b`), stage count, and segmented **IN / OUT** peak LED meters fed via lock-free `std::atomic<float>` block-rate snapshots.
+- **Full Parameter & Mod Deck**: 7 secondary precision rotary knobs (**Bias**, **Depth**, **Duty**, **Feedback**, **Spread**, **Stereo**, **Mix**) + 4 switch bays (**JFET Model**, **LFO Shape**, **Stages 1–4**, **Analog Warmth**) + top **Model Profile** toggle (`Paper` vs `Vintage`).
+- **Tactile Controls & Bidirectional DAW Automation**: Vertical knob drag, `Shift` fine-adjust, mouse wheel support, double-click reset to default, and a lock-free SPSC ring buffer emitting `CLAP_EVENT_PARAM_GESTURE_BEGIN` -> `CLAP_EVENT_PARAM_VALUE` -> `CLAP_EVENT_PARAM_GESTURE_END` to the host.
+- **10 Built-In Factory Presets (`native/plugin/gui/wdf_phase90_presets.hpp`)**: Exact 1:1 mirror of `M2_MUSICAL_PRESETS` (`Reference Calibration [CANONICAL]`, `Script Slow`, `Script Classic`, `Script Fast`, `Deep Sweep`, `Funk Phase`, `Vintage Mismatch`, `Block Resonance`, `Subtle Synth`, `Experimental Bias`).
 
 ---
 
@@ -30,37 +41,18 @@ You can download pre-built **Windows x64 (`.clap` + `.vst3`)**, **Linux x64**, a
 - **Zero-Latency + Analytical Tail**: Reports `0` samples latency (`CLAP_EXT_LATENCY`) and feedback-aware decay tail (`CLAP_EXT_TAIL`).
 - **Real-Time Safety**: Zero heap allocations, zero locks, and `-fno-exceptions -fno-rtti` compatible on the audio thread.
 
-### Exposed Parameters (14)
-
-| ID | Name | Range | Default | Notes |
-|---|---|---|---|---|
-| 0 | Speed | `0.05 – 20.0 Hz` | `2.00 Hz` | LFO rate |
-| 1 | Model Profile | `0` / `1` | `0` | `Paper Reference (DAFx-24)` / `Vintage Musical` |
-| 2 | JFET Model | `0` / `1` | `0` | `Paper Reference (2N5952)` / `Smooth Musical` |
-| 3 | LFO Bias | `2.80 – 3.70 V` | `3.250 V` | DAFx-24 Section 5 DC bias |
-| 4 | LFO Depth | `0.00 – 0.50 V` | `0.150 V` | Peak LFO swing |
-| 5 | LFO Duty | `10 – 90 %` | `65.0 %` | Asymmetric triangle rising duty |
-| 6 | LFO Shape | `0` / `1` | `0` | `Pure Triangle` / `Curved Analog` |
-| 7 | All-Pass Stages | `1 – 4` | `4` | Active WDF all-pass cascade stages |
-| 8 | Feedback | `0 – 90 %` | `0.0 %` | Optional Block-Logo musical feedback |
-| 9 | JFET Spread | `0 – 15 %` | `0.0 %` | Optional DAFx-14 quad mismatch |
-| 10 | Analog Warmth | `Off` / `On` | `Off` | Optional soft output saturation |
-| 11 | Mix | `0 – 100 %` | `100.0 %` | Dry/Wet blend |
-| 12 | Stereo Phase | `0 – 180 deg` | `0.0 deg` | L/R LFO phase offset |
-| 13 | Bypass | `Active` / `Bypassed` | `Active` | Stateful bypass preserving LFO phase |
-
 ---
 
 ## Building Locally
 
-### Windows (Visual Studio 2022 / CMake 3.20+)
+### Windows (Visual Studio 2022+ / CMake 3.20+)
 
 ```powershell
-cmake -S native/plugin -B build-plugin -G "Visual Studio 17 2022" -A x64 -DWDF_BUILD_CLAP_WRAPPER=ON
+cmake -S native/plugin -B build-plugin -A x64 -DWDF_BUILD_CLAP_WRAPPER=ON
 cmake --build build-plugin --config Release --parallel
 ```
 
-Then copy the generated `WDF Phase 90.clap` to `C:\Program Files\Common Files\CLAP\` and/or `WDF Phase 90.vst3` to `C:\Program Files\Common Files\VST3\`.
+Then copy `WDF Phase 90.clap` to `C:\Program Files\Common Files\CLAP\` and/or `WDF Phase 90.vst3` to `C:\Program Files\Common Files\VST3\`.
 
 ### Linux / macOS (CMake 3.20+)
 
@@ -75,4 +67,4 @@ cmake --build build-plugin --parallel
 npm run validate:plugin
 ```
 
-Compiles `references/cache/wdf_phase90.clap` with `g++ -std=c++17 -O3 -shared -fPIC -fno-exceptions -fno-rtti -Wall -Wextra -Werror` and runs the C++ CLAP host conformance & multi-rate (`44.1 / 48 / 96 / 192 kHz`) parity suite, saving `reports/m4-plugin-validation.json`.
+Compiles `references/cache/wdf_phase90.clap` with `g++ -std=c++17 -O3 -shared -fPIC -fno-exceptions -fno-rtti -Wall -Wextra -Werror` and runs the 10-check C++ CLAP host conformance, `CLAP_EXT_GUI` lifecycle, custom UI renderer/preset/gesture, and multi-rate (`44.1 / 48 / 96 / 192 kHz`) parity suite, saving `reports/m4-plugin-validation.json`.

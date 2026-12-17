@@ -1,4 +1,4 @@
-name: M4.2 Desktop Audio Plugin Build (Windows / Linux / macOS — CLAP + VST3 + AU)
+name: M4.3 Desktop Audio Plugin Build (Windows / Linux / macOS — CLAP + VST3 + Custom UI)
 
 on:
   push:

@@ -48,23 +48,23 @@ function main() {
   const clapSoPath = 'references/cache/wdf_phase90.clap';
   const hostBinPath = 'references/cache/wdf_phase90_clap_host_test';
 
-  // 1. Build real shared CLAP plugin with strict warnings & -fno-exceptions -fno-rtti
+  // 1. Build real shared CLAP plugin (+ custom GUI backend) with strict warnings & -fno-exceptions -fno-rtti
   execSync(
     `g++ -std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror ` +
-      `-Inative/plugin/offline_clap_compat -Inative/cpp ` +
-      `native/plugin/wdf_phase90_clap.cpp -o ${clapSoPath} -lm`,
+      `-Inative/plugin/offline_clap_compat -Inative/cpp -Inative/plugin ` +
+      `native/plugin/wdf_phase90_clap.cpp native/plugin/gui/wdf_phase90_gui_platform.cpp -o ${clapSoPath} -lm`,
     { stdio: 'inherit' }
   );
 
-  // 2. Build CLAP host conformance & parity test runner
+  // 2. Build CLAP host conformance, GUI & parity test runner
   execSync(
     `g++ -std=c++17 -O3 -Wall -Wextra -Werror ` +
-      `-Inative/plugin/offline_clap_compat -Inative/cpp ` +
+      `-Inative/plugin/offline_clap_compat -Inative/cpp -Inative/plugin ` +
       `native/plugin/wdf_phase90_clap_host_test.cpp -o ${hostBinPath} -ldl -lm`,
     { stdio: 'inherit' }
   );
 
-  // 3. Run host conformance + multi-rate numerical parity + state round-trip + benchmark
+  // 3. Run host conformance + GUI lifecycle/renderer + multi-rate numerical parity + state round-trip + benchmark
   const rawJson = execSync(`./${hostBinPath} ${clapSoPath} --json`, {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
@@ -75,7 +75,7 @@ function main() {
   const binarySizeBytes = statSync(clapSoPath).size;
 
   const report = {
-    schemaVersion: '4.2.0',
+    schemaVersion: '4.3.0',
     generatedAt: new Date().toISOString(),
     compiler: compilerVersion,
     buildFlags: '-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror',
@@ -85,7 +85,7 @@ function main() {
 
   writeFileSync(outReportPath, JSON.stringify(report, null, 2) + '\n', 'utf-8');
 
-  console.log('=== M4.2 Native CLAP 1.2 Desktop Plugin Validation ===');
+  console.log('=== M4.3 Native CLAP 1.2 + Custom UI Desktop Plugin Validation ===');
   console.log(`Compiler : ${compilerVersion}`);
   console.log(`Plugin   : ${report.pluginName} (${report.pluginId}) v${report.pluginVersion} [CLAP ${report.clapVersion}]`);
   console.log(`Binary   : ${(binarySizeBytes / 1024).toFixed(1)} KB (${clapSoPath})`);

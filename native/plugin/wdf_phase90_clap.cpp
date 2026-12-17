@@ -1,15 +1,18 @@
 /**
- * M4.2 Cross-Platform CLAP 1.2 Desktop Audio Plugin for the WDF MXR Phase 90
+ * M4.3 Cross-Platform CLAP 1.2 Desktop Audio Plugin for the WDF MXR Phase 90
  *
  * Wraps `native/cpp/wdf_phase90_core.hpp` (Giampiccolo et al., DAFx-24) as a
- * production-ready stereo/dual-mono CLAP plugin that compiles cleanly on:
- *   - Windows (x64 MSVC / MinGW -> `.clap` + `.vst3` via clap-wrapper)
- *   - Linux   (x64 GCC / Clang  -> `.clap` + `.vst3` via clap-wrapper)
- *   - macOS   (Universal Clang  -> `.clap` + `.vst3` + `.component` AU via clap-wrapper)
+ * production-ready stereo/dual-mono CLAP plugin with a custom hardware-inspired
+ * cross-platform GUI (`CLAP_EXT_GUI`) and 10 curated factory presets:
+ *   - Windows (x64 MSVC / MinGW -> `.clap` + `.vst3` via clap-wrapper, Win32 HWND GUI)
+ *   - Linux   (x64 GCC / Clang  -> `.clap` + `.vst3` via clap-wrapper, X11 Window GUI)
+ *   - macOS   (Universal Clang  -> `.clap` + `.vst3` via clap-wrapper, Cocoa NSView GUI)
  *
  * Real-time guarantees:
  *   - Zero heap allocations, zero mutexes, zero syscalls in `process()` / `flush()`
  *   - Compiles with `-fno-exceptions -fno-rtti` or standard desktop C++17
+ *   - Lock-free SPSC ring buffer for bidirectional GUI <-> DAW automation gestures
+ *   - Lock-free block-rate physics telemetry atomics (`V_LFO`, `R_JFET`, notch `f_b`, I/O peaks)
  *   - Native support for both 32-bit float (`data32`) and 64-bit double (`data64`)
  *   - Safe in-place audio buffer processing (`in == out`) and NaN/Inf sanitization
  *   - Sample-accurate `CLAP_EVENT_PARAM_VALUE` automation splitting
@@ -27,6 +30,7 @@
 #include <clap/clap.h>
 
 #include "../cpp/wdf_phase90_core.hpp"
+#include "gui/wdf_phase90_gui_platform.hpp"
 
 namespace {
 
@@ -37,7 +41,7 @@ constexpr const char* kPluginId = "io.github.ovelhaaa.wdf-phase90";
 constexpr const char* kPluginName = "WDF Phase 90";
 constexpr const char* kPluginVendor = "ovelhaaa (DAFx-24 WDF)";
 constexpr const char* kPluginUrl = "https://github.com/ovelhaaa/wdf-phase90";
-constexpr const char* kPluginVersion = "0.4.2";
+constexpr const char* kPluginVersion = "0.4.3";
 constexpr const char* kPluginDescription =
     "Physical Wave Digital Filter MXR Phase 90 (Giampiccolo et al., DAFx-24)";
 
@@ -110,9 +114,59 @@ inline double sanitizeSample(double x) noexcept {
   return std::isfinite(x) ? x : 0.0;
 }
 
+// ---------------------------------------------------------------------------
+// Lock-Free SPSC Ring Buffer for GUI -> Audio/Host Automation Events
+// ---------------------------------------------------------------------------
+
+enum class GuiEventKind : uint8_t {
+  BeginGesture = 0,
+  ParamValue = 1,
+  EndGesture = 2,
+};
+
+struct GuiEvent {
+  GuiEventKind kind = GuiEventKind::ParamValue;
+  uint32_t paramId = 0;
+  double value = 0.0;
+};
+
+class GuiEventRingBuffer {
+ public:
+  static constexpr uint32_t kCapacity = 256u; // Power of 2
+  static constexpr uint32_t kMask = kCapacity - 1u;
+
+  bool push(const GuiEvent& ev) noexcept {
+    const uint32_t head = head_.load(std::memory_order_relaxed);
+    const uint32_t next = (head + 1u) & kMask;
+    if (next == tail_.load(std::memory_order_acquire)) {
+      return false; // Queue full
+    }
+    slots_[head] = ev;
+    head_.store(next, std::memory_order_release);
+    return true;
+  }
+
+  bool pop(GuiEvent& out) noexcept {
+    const uint32_t tail = tail_.load(std::memory_order_relaxed);
+    if (tail == head_.load(std::memory_order_acquire)) {
+      return false; // Queue empty
+    }
+    out = slots_[tail];
+    tail_.store((tail + 1u) & kMask, std::memory_order_release);
+    return true;
+  }
+
+ private:
+  GuiEvent slots_[kCapacity]{};
+  std::atomic<uint32_t> head_{0u};
+  std::atomic<uint32_t> tail_{0u};
+};
+
 struct WdfPhase90ClapPlugin {
   clap_plugin_t plugin;
   const clap_host_t* host = nullptr;
+  const clap_host_params_t* hostParams = nullptr;
+  const clap_host_timer_support_t* hostTimer = nullptr;
 
   MXRPhase90WdfCore cores[2];
   double sampleRate = 48000.0;
@@ -125,6 +179,22 @@ struct WdfPhase90ClapPlugin {
   std::atomic<uint32_t> stateSyncCounter{0};
   uint32_t audioSyncCounter = 0;
 
+  // Lock-free GUI -> Audio/Host automation queue
+  GuiEventRingBuffer guiQueue;
+
+  // Lock-free Audio -> GUI physics telemetry (updated once per block)
+  std::atomic<float> telLfoPhase{0.0f};
+  std::atomic<float> telLfoVoltageV{3.25f};
+  std::atomic<float> telRJfetOhms{12000.0f};
+  std::atomic<float> telBreakFreqHz{600.0f};
+  std::atomic<float> telPeakIn{0.0f};
+  std::atomic<float> telPeakOut{0.0f};
+
+  // Custom GUI state (main thread only)
+  wdf_phase90_gui::WdfPhase90GuiWindow* guiWindow = nullptr;
+  clap_id guiTimerId = CLAP_INVALID_ID;
+  bool guiTimerRegistered = false;
+
   WdfPhase90ClapPlugin() noexcept {
     for (uint32_t i = 0; i < kParamCount; ++i) {
       params[i].store(kParamSpecs[i].defaultVal, std::memory_order_relaxed);
@@ -133,6 +203,67 @@ struct WdfPhase90ClapPlugin {
     cores[0].prepareChecked(sampleRate);
     cores[1].prepareChecked(sampleRate);
     applyAllParamsToCores();
+    publishTelemetrySnapshot(0.0, 0.0);
+  }
+
+  ~WdfPhase90ClapPlugin() noexcept {
+    unregisterGuiTimer();
+    delete guiWindow;
+    guiWindow = nullptr;
+  }
+
+  void registerGuiTimer() noexcept {
+#if defined(__linux__)
+    if (!guiTimerRegistered && host && hostTimer && hostTimer->register_timer) {
+      clap_id tid = CLAP_INVALID_ID;
+      if (hostTimer->register_timer(host, 33u, &tid)) {
+        guiTimerId = tid;
+        guiTimerRegistered = true;
+      }
+    }
+#endif
+  }
+
+  void unregisterGuiTimer() noexcept {
+    if (guiTimerRegistered && host && hostTimer && hostTimer->unregister_timer) {
+      hostTimer->unregister_timer(host, guiTimerId);
+    }
+    guiTimerRegistered = false;
+    guiTimerId = CLAP_INVALID_ID;
+  }
+
+  void requestHostFlush() noexcept {
+    if (host && hostParams && hostParams->request_flush) {
+      hostParams->request_flush(host);
+    }
+  }
+
+  void publishTelemetrySnapshot(double peakIn, double peakOut) noexcept {
+    const double phase = cores[0].getLfoPhase();
+    const double duty = audioParams[kParamLfoDuty];
+    const double tri = (phase < duty) ? ((phase / duty) * 2.0 - 1.0)
+                                      : (1.0 - ((phase - duty) / (1.0 - duty)) * 2.0);
+    const double vLfo = audioParams[kParamLfoOffsetV] + audioParams[kParamLfoDepthV] * tri;
+    const double vgs = vLfo - MXRPhase90WdfCore::Vref;
+    const bool smoothJfet = (audioParams[kParamJfetModel] >= 0.5);
+    const double gJfet =
+        smoothJfet
+            ? wdf_phase90::computeJfetConductanceSmoothMusical(
+                  vgs, 0.0, wdf_phase90::kDefaultVp, wdf_phase90::kDefaultIS0,
+                  wdf_phase90::kDefaultLambda)
+            : wdf_phase90::computeJfetConductancePaperReference(
+                  vgs, 0.0, wdf_phase90::kDefaultVp, wdf_phase90::kDefaultIS0,
+                  wdf_phase90::kDefaultLambda);
+    const double rJfet = 1.0 / (gJfet > 1e-9 ? gJfet : 1e-9);
+    const double rEff = (MXRPhase90WdfCore::R5 * rJfet) / (MXRPhase90WdfCore::R5 + rJfet);
+    const double fBreak = 1.0 / (2.0 * wdf_phase90::kPi * rEff * MXRPhase90WdfCore::C2);
+
+    telLfoPhase.store(static_cast<float>(phase), std::memory_order_relaxed);
+    telLfoVoltageV.store(static_cast<float>(vLfo), std::memory_order_relaxed);
+    telRJfetOhms.store(static_cast<float>(rJfet), std::memory_order_relaxed);
+    telBreakFreqHz.store(static_cast<float>(fBreak), std::memory_order_relaxed);
+    telPeakIn.store(static_cast<float>(peakIn), std::memory_order_relaxed);
+    telPeakOut.store(static_cast<float>(peakOut), std::memory_order_relaxed);
   }
 
   void applyParamToCores(uint32_t idx, double val) noexcept {
@@ -225,7 +356,6 @@ struct WdfPhase90ClapPlugin {
   }
 
   void applyAllParamsToCores() noexcept {
-    // Apply profile first, then every individual control deterministically
     applyParamToCores(kParamProfile, audioParams[kParamProfile]);
     for (uint32_t i = 0; i < kParamCount; ++i) {
       if (i == kParamProfile) continue;
@@ -240,7 +370,50 @@ struct WdfPhase90ClapPlugin {
         audioParams[i] = params[i].load(std::memory_order_relaxed);
       }
       applyAllParamsToCores();
+      publishTelemetrySnapshot(0.0, 0.0);
       audioSyncCounter = cur;
+    }
+  }
+
+  void drainGuiEvents(const clap_output_events_t* outEv) noexcept {
+    GuiEvent ev;
+    while (guiQueue.pop(ev)) {
+      if (ev.paramId >= kParamCount) continue;
+
+      if (ev.kind == GuiEventKind::BeginGesture || ev.kind == GuiEventKind::EndGesture) {
+        if (outEv && outEv->try_push) {
+          clap_event_param_gesture_t gest{};
+          gest.header.size = sizeof(gest);
+          gest.header.time = 0u;
+          gest.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+          gest.header.type = (ev.kind == GuiEventKind::BeginGesture)
+                                 ? CLAP_EVENT_PARAM_GESTURE_BEGIN
+                                 : CLAP_EVENT_PARAM_GESTURE_END;
+          gest.header.flags = 0u;
+          gest.param_id = ev.paramId;
+          outEv->try_push(outEv, &gest.header);
+        }
+      } else {
+        const double clamped = clampParamValue(ev.paramId, ev.value);
+        params[ev.paramId].store(clamped, std::memory_order_relaxed);
+        applyParamToCores(ev.paramId, clamped);
+        if (outEv && outEv->try_push) {
+          clap_event_param_value_t pev{};
+          pev.header.size = sizeof(pev);
+          pev.header.time = 0u;
+          pev.header.space_id = CLAP_CORE_EVENT_SPACE_ID;
+          pev.header.type = CLAP_EVENT_PARAM_VALUE;
+          pev.header.flags = 0u;
+          pev.param_id = ev.paramId;
+          pev.cookie = nullptr;
+          pev.note_id = -1;
+          pev.port_index = -1;
+          pev.channel = -1;
+          pev.key = -1;
+          pev.value = clamped;
+          outEv->try_push(outEv, &pev.header);
+        }
+      }
     }
   }
 
@@ -256,6 +429,51 @@ struct WdfPhase90ClapPlugin {
     }
   }
 };
+
+// ---------------------------------------------------------------------------
+// GUI Host Callback Thunks (Main Thread -> Lock-Free Ring Buffer)
+// ---------------------------------------------------------------------------
+
+double guiGetParam(void* ctx, uint32_t paramId) noexcept {
+  const auto* p = static_cast<const WdfPhase90ClapPlugin*>(ctx);
+  if (!p || paramId >= kParamCount) return 0.0;
+  return p->params[paramId].load(std::memory_order_relaxed);
+}
+
+void guiBeginGesture(void* ctx, uint32_t paramId) noexcept {
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
+  if (!p || paramId >= kParamCount) return;
+  p->guiQueue.push({GuiEventKind::BeginGesture, paramId, 0.0});
+  p->requestHostFlush();
+}
+
+void guiSetParam(void* ctx, uint32_t paramId, double value) noexcept {
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
+  if (!p || paramId >= kParamCount) return;
+  const double clamped = clampParamValue(paramId, value);
+  p->params[paramId].store(clamped, std::memory_order_relaxed);
+  p->guiQueue.push({GuiEventKind::ParamValue, paramId, clamped});
+  p->requestHostFlush();
+}
+
+void guiEndGesture(void* ctx, uint32_t paramId) noexcept {
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
+  if (!p || paramId >= kParamCount) return;
+  p->guiQueue.push({GuiEventKind::EndGesture, paramId, 0.0});
+  p->requestHostFlush();
+}
+
+void guiGetTelemetry(void* ctx, wdf_phase90_gui::GuiTelemetry* out) noexcept {
+  const auto* p = static_cast<const WdfPhase90ClapPlugin*>(ctx);
+  if (!p || !out) return;
+  out->lfoPhase = p->telLfoPhase.load(std::memory_order_relaxed);
+  out->lfoVoltageV = p->telLfoVoltageV.load(std::memory_order_relaxed);
+  out->rJfetOhms = p->telRJfetOhms.load(std::memory_order_relaxed);
+  out->breakFreqHz = p->telBreakFreqHz.load(std::memory_order_relaxed);
+  out->peakIn = p->telPeakIn.load(std::memory_order_relaxed);
+  out->peakOut = p->telPeakOut.load(std::memory_order_relaxed);
+  out->sampleRate = static_cast<float>(p->sampleRate);
+}
 
 // ---------------------------------------------------------------------------
 // Stream helpers (little-endian deterministic serialization for CLAP_EXT_STATE)
@@ -312,7 +530,7 @@ double decodeF64LE(const uint8_t* src) noexcept {
 }
 
 // ---------------------------------------------------------------------------
-// CLAP Extensions: Audio Ports, Params, State, Latency, Tail
+// CLAP Extensions: Audio Ports, Params, State, Latency, Tail, GUI, Timer
 // ---------------------------------------------------------------------------
 
 uint32_t CLAP_ABI extAudioPortsCount(const clap_plugin_t* /*plugin*/, bool /*is_input*/) {
@@ -430,7 +648,6 @@ bool CLAP_ABI extParamsTextToValue(const clap_plugin_t* /*plugin*/,
                                    double* out_value) {
   if (!param_value_text || !out_value || param_id >= kParamCount) return false;
 
-  // Match friendly enum strings first
   if (param_id == kParamProfile) {
     if (std::strstr(param_value_text, "Vintage") || std::strstr(param_value_text, "vintage")) {
       *out_value = 1.0;
@@ -484,7 +701,6 @@ bool CLAP_ABI extParamsTextToValue(const clap_plugin_t* /*plugin*/,
     return false;
   }
 
-  // Convert percentage inputs back to [0, 1] for percentage-formatted params
   const bool isPctParam =
       (param_id == kParamLfoDuty || param_id == kParamFeedback || param_id == kParamJfetSpread ||
        param_id == kParamMix);
@@ -498,15 +714,18 @@ bool CLAP_ABI extParamsTextToValue(const clap_plugin_t* /*plugin*/,
 
 void CLAP_ABI extParamsFlush(const clap_plugin_t* plugin,
                              const clap_input_events_t* in,
-                             const clap_output_events_t* /*out*/) {
+                             const clap_output_events_t* out) {
   if (!plugin || !plugin->plugin_data) return;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
   p->syncFromMainThreadIfNeeded();
-  if (!in || !in->size || !in->get) return;
-  const uint32_t count = in->size(in);
-  for (uint32_t i = 0; i < count; ++i) {
-    p->handleEvent(in->get(in, i));
+  p->drainGuiEvents(out);
+  if (in && in->size && in->get) {
+    const uint32_t count = in->size(in);
+    for (uint32_t i = 0; i < count; ++i) {
+      p->handleEvent(in->get(in, i));
+    }
   }
+  p->publishTelemetrySnapshot(0.0, 0.0);
 }
 
 const clap_plugin_params_t kExtParams = {
@@ -565,7 +784,6 @@ bool CLAP_ABI extStateLoad(const clap_plugin_t* plugin, const clap_istream_t* st
   }
   p->stateSyncCounter.fetch_add(1u, std::memory_order_release);
 
-  // If inactive (not currently processing on audio thread), synchronize cores immediately
   if (!p->isActive) {
     p->syncFromMainThreadIfNeeded();
   }
@@ -588,7 +806,6 @@ const clap_plugin_latency_t kExtLatency = {
 uint32_t CLAP_ABI extTailGet(const clap_plugin_t* plugin) {
   if (!plugin || !plugin->plugin_data) return 0u;
   const auto* p = static_cast<const WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  // Conservative 0.5 s tail (higher when feedback is active) so DAWs never truncate decay
   const double fb = p->params[kParamFeedback].load(std::memory_order_relaxed);
   const double tailSec = fb > 0.01 ? (0.5 + fb * 2.0) : 0.25;
   return static_cast<uint32_t>(std::llround(p->sampleRate * tailSec));
@@ -599,11 +816,173 @@ const clap_plugin_tail_t kExtTail = {
 };
 
 // ---------------------------------------------------------------------------
+// CLAP_EXT_GUI & CLAP_EXT_TIMER_SUPPORT Implementation
+// ---------------------------------------------------------------------------
+
+bool CLAP_ABI extGuiIsApiSupported(const clap_plugin_t* /*plugin*/,
+                                   const char* api,
+                                   bool is_floating) {
+  return wdf_phase90_gui::WdfPhase90GuiWindow::isApiSupported(api, is_floating);
+}
+
+bool CLAP_ABI extGuiGetPreferredApi(const clap_plugin_t* /*plugin*/,
+                                    const char** api,
+                                    bool* is_floating) {
+  return wdf_phase90_gui::WdfPhase90GuiWindow::getPreferredApi(api, is_floating);
+}
+
+bool CLAP_ABI extGuiCreate(const clap_plugin_t* plugin, const char* api, bool is_floating) {
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (!wdf_phase90_gui::WdfPhase90GuiWindow::isApiSupported(api, is_floating)) return false;
+
+  p->unregisterGuiTimer();
+  delete p->guiWindow;
+  p->guiWindow = nullptr;
+
+  wdf_phase90_gui::GuiCallbacks cb{};
+  cb.ctx = p;
+  cb.getParam = guiGetParam;
+  cb.beginGesture = guiBeginGesture;
+  cb.setParam = guiSetParam;
+  cb.endGesture = guiEndGesture;
+  cb.getTelemetry = guiGetTelemetry;
+
+  p->guiWindow = new (std::nothrow) wdf_phase90_gui::WdfPhase90GuiWindow(cb);
+  if (!p->guiWindow) return false;
+  if (!p->guiWindow->create(api, is_floating)) {
+    delete p->guiWindow;
+    p->guiWindow = nullptr;
+    return false;
+  }
+  p->registerGuiTimer();
+  return true;
+}
+
+void CLAP_ABI extGuiDestroy(const clap_plugin_t* plugin) {
+  if (!plugin || !plugin->plugin_data) return;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  p->unregisterGuiTimer();
+  delete p->guiWindow;
+  p->guiWindow = nullptr;
+}
+
+bool CLAP_ABI extGuiSetScale(const clap_plugin_t* plugin, double scale) {
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  return p->guiWindow ? p->guiWindow->setScale(scale) : false;
+}
+
+bool CLAP_ABI extGuiGetSize(const clap_plugin_t* plugin, uint32_t* width, uint32_t* height) {
+  if (!plugin || !plugin->plugin_data || !width || !height) return false;
+  const auto* p = static_cast<const WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (p->guiWindow) {
+    return p->guiWindow->getSize(width, height);
+  }
+  *width = wdf_phase90_gui::kLogicalWidth;
+  *height = wdf_phase90_gui::kLogicalHeight;
+  return true;
+}
+
+bool CLAP_ABI extGuiCanResize(const clap_plugin_t* /*plugin*/) {
+  return false;
+}
+
+bool CLAP_ABI extGuiGetResizeHints(const clap_plugin_t* /*plugin*/,
+                                   clap_gui_resize_hints_t* hints) {
+  if (!hints) return false;
+  hints->can_resize_horizontally = false;
+  hints->can_resize_vertically = false;
+  hints->preserve_aspect_ratio = true;
+  hints->aspect_ratio_width = wdf_phase90_gui::kLogicalWidth;
+  hints->aspect_ratio_height = wdf_phase90_gui::kLogicalHeight;
+  return true;
+}
+
+bool CLAP_ABI extGuiAdjustSize(const clap_plugin_t* plugin, uint32_t* width, uint32_t* height) {
+  return extGuiGetSize(plugin, width, height);
+}
+
+bool CLAP_ABI extGuiSetSize(const clap_plugin_t* /*plugin*/, uint32_t /*width*/, uint32_t /*height*/) {
+  return false;
+}
+
+bool CLAP_ABI extGuiSetParent(const clap_plugin_t* plugin, const clap_window_t* window) {
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  return p->guiWindow ? p->guiWindow->setParent(window) : false;
+}
+
+bool CLAP_ABI extGuiSetTransient(const clap_plugin_t* /*plugin*/, const clap_window_t* /*window*/) {
+  return false;
+}
+
+void CLAP_ABI extGuiSuggestTitle(const clap_plugin_t* /*plugin*/, const char* /*title*/) {}
+
+bool CLAP_ABI extGuiShow(const clap_plugin_t* plugin) {
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (!p->guiWindow) return false;
+  p->registerGuiTimer();
+  return p->guiWindow->show();
+}
+
+bool CLAP_ABI extGuiHide(const clap_plugin_t* plugin) {
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (!p->guiWindow) return false;
+  return p->guiWindow->hide();
+}
+
+// Initialize by field name so struct layout matches free-audio/clap 1.2.6 unconditionally
+clap_plugin_gui_t makeExtGui() noexcept {
+  clap_plugin_gui_t g{};
+  g.is_api_supported = extGuiIsApiSupported;
+  g.get_preferred_api = extGuiGetPreferredApi;
+  g.create = extGuiCreate;
+  g.destroy = extGuiDestroy;
+  g.set_scale = extGuiSetScale;
+  g.get_size = extGuiGetSize;
+  g.can_resize = extGuiCanResize;
+  g.get_resize_hints = extGuiGetResizeHints;
+  g.adjust_size = extGuiAdjustSize;
+  g.set_size = extGuiSetSize;
+  g.set_parent = extGuiSetParent;
+  g.set_transient = extGuiSetTransient;
+  g.suggest_title = extGuiSuggestTitle;
+  g.show = extGuiShow;
+  g.hide = extGuiHide;
+  return g;
+}
+
+const clap_plugin_gui_t kExtGui = makeExtGui();
+
+void CLAP_ABI extTimerOnTimer(const clap_plugin_t* plugin, clap_id timer_id) {
+  if (!plugin || !plugin->plugin_data) return;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (p->guiWindow && p->guiTimerRegistered && timer_id == p->guiTimerId) {
+    p->guiWindow->onTimerTick();
+  }
+}
+
+const clap_plugin_timer_support_t kExtTimerSupport = {
+    extTimerOnTimer,
+};
+
+// ---------------------------------------------------------------------------
 // Core CLAP Plugin Lifecycle & Real-Time Audio Processing
 // ---------------------------------------------------------------------------
 
 bool CLAP_ABI pluginInit(const clap_plugin_t* plugin) {
-  return plugin != nullptr && plugin->plugin_data != nullptr;
+  if (!plugin || !plugin->plugin_data) return false;
+  auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
+  if (p->host && p->host->get_extension) {
+    p->hostParams = static_cast<const clap_host_params_t*>(
+        p->host->get_extension(p->host, CLAP_EXT_PARAMS));
+    p->hostTimer = static_cast<const clap_host_timer_support_t*>(
+        p->host->get_extension(p->host, CLAP_EXT_TIMER_SUPPORT));
+  }
+  return true;
 }
 
 void CLAP_ABI pluginDestroy(const clap_plugin_t* plugin) {
@@ -632,6 +1011,7 @@ bool CLAP_ABI pluginActivate(const clap_plugin_t* plugin,
   }
   p->applyAllParamsToCores();
   p->cores[1].setLfoPhase(p->cores[0].getLfoPhase() + p->audioParams[kParamStereoPhaseDeg] / 360.0);
+  p->publishTelemetrySnapshot(0.0, 0.0);
   p->audioSyncCounter = p->stateSyncCounter.load(std::memory_order_acquire);
   p->isActive = true;
   return true;
@@ -655,6 +1035,7 @@ void CLAP_ABI pluginReset(const clap_plugin_t* plugin) {
   p->cores[0].reset(true);
   p->cores[1].reset(true);
   p->cores[1].setLfoPhase(p->cores[0].getLfoPhase() + p->audioParams[kParamStereoPhaseDeg] / 360.0);
+  p->publishTelemetrySnapshot(0.0, 0.0);
 }
 
 clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
@@ -664,6 +1045,7 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
   }
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
   p->syncFromMainThreadIfNeeded();
+  p->drainGuiEvents(process->out_events);
 
   const uint32_t nframes = process->frames_count;
   const clap_input_events_t* inEv = process->in_events;
@@ -673,6 +1055,7 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
     for (uint32_t e = 0; e < numEvents; ++e) {
       p->handleEvent(inEv->get(inEv, e));
     }
+    p->publishTelemetrySnapshot(0.0, 0.0);
     return CLAP_PROCESS_CONTINUE;
   }
 
@@ -693,9 +1076,10 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
 
   uint32_t evIdx = 0u;
   uint32_t frame = 0u;
+  double blockPeakIn = 0.0;
+  double blockPeakOut = 0.0;
 
   while (frame < nframes) {
-    // Dispatch all events at or before `frame`
     while (evIdx < numEvents) {
       const clap_event_header_t* hdr = inEv->get(inEv, evIdx);
       if (hdr && hdr->time > frame) {
@@ -705,7 +1089,6 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
       ++evIdx;
     }
 
-    // Determine next event timestamp boundary for sample-accurate block splitting
     uint32_t nextEventFrame = nframes;
     if (evIdx < numEvents) {
       const clap_event_header_t* nextHdr = inEv->get(inEv, evIdx);
@@ -738,12 +1121,18 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
         inR = inL;
       }
 
+      const double absIn = std::fabs(inL) > std::fabs(inR) ? std::fabs(inL) : std::fabs(inR);
+      if (absIn > blockPeakIn) blockPeakIn = absIn;
+
       // Stateful bypass: keep WDF + LFO running continuously so un-bypass is click/phase-safe
       const double wetL = p->cores[0].processSample(inL);
       const double wetR = (outCh >= 2u) ? p->cores[1].processSample(inR) : wetL;
 
       const double outL = bypassed ? inL : (dryMix * inL + wetMix * wetL);
       const double outR = bypassed ? inR : (dryMix * inR + wetMix * wetR);
+
+      const double absOut = std::fabs(outL) > std::fabs(outR) ? std::fabs(outL) : std::fabs(outR);
+      if (absOut > blockPeakOut) blockPeakOut = absOut;
 
       if (use64) {
         if (outCh >= 1u && outBuf->data64[0]) outBuf->data64[0][i] = outL;
@@ -757,11 +1146,13 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
     frame = nextEventFrame;
   }
 
-  // Drain any trailing events timestamped >= nframes
   while (evIdx < numEvents) {
     p->handleEvent(inEv->get(inEv, evIdx));
     ++evIdx;
   }
+
+  // Publish live physics telemetry once per block (zero inner-loop overhead)
+  p->publishTelemetrySnapshot(blockPeakIn, blockPeakOut);
 
   return CLAP_PROCESS_CONTINUE;
 }
@@ -773,6 +1164,8 @@ const void* CLAP_ABI pluginGetExtension(const clap_plugin_t* /*plugin*/, const c
   if (std::strcmp(id, CLAP_EXT_STATE) == 0) return &kExtState;
   if (std::strcmp(id, CLAP_EXT_LATENCY) == 0) return &kExtLatency;
   if (std::strcmp(id, CLAP_EXT_TAIL) == 0) return &kExtTail;
+  if (std::strcmp(id, CLAP_EXT_GUI) == 0) return &kExtGui;
+  if (std::strcmp(id, CLAP_EXT_TIMER_SUPPORT) == 0) return &kExtTimerSupport;
   return nullptr;
 }
 

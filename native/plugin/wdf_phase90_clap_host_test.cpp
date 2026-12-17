@@ -32,6 +32,7 @@
 
 #include <clap/clap.h>
 #include "../cpp/wdf_phase90_core.hpp"
+#include "gui/wdf_phase90_gui_renderer.hpp"
 
 namespace {
 
@@ -589,6 +590,138 @@ int main(int argc, char** argv) {
     }
   }
 
+  // --- Check 6: CLAP_EXT_GUI extension & lifecycle conformance ---
+  {
+    const auto* extGui =
+        static_cast<const clap_plugin_gui_t*>(plug->get_extension(plug, CLAP_EXT_GUI));
+    bool ok = (extGui != nullptr);
+    const char* prefApi = nullptr;
+    bool prefFloating = true;
+    uint32_t w = 0u, h = 0u;
+    if (ok) {
+      ok = extGui->get_preferred_api(plug, &prefApi, &prefFloating) && prefApi != nullptr &&
+           !prefFloating && extGui->is_api_supported(plug, prefApi, false) &&
+           !extGui->is_api_supported(plug, prefApi, true) && extGui->create(plug, prefApi, false) &&
+           extGui->get_size(plug, &w, &h) && w == wdf_phase90_gui::kLogicalWidth &&
+           h == wdf_phase90_gui::kLogicalHeight && !extGui->can_resize(plug);
+      clap_gui_resize_hints_t hints{};
+      if (ok) {
+        ok = extGui->get_resize_hints(plug, &hints) && hints.preserve_aspect_ratio &&
+             hints.aspect_ratio_width == wdf_phase90_gui::kLogicalWidth &&
+             hints.aspect_ratio_height == wdf_phase90_gui::kLogicalHeight &&
+             extGui->show(plug) && extGui->hide(plug);
+      }
+      extGui->destroy(plug);
+    }
+    char detailBuf[128];
+    std::snprintf(detailBuf, sizeof(detailBuf), "api=%s size=%ux%u embedded=true",
+                  prefApi ? prefApi : "none", w, h);
+    checks.push_back({"gui_extension_lifecycle", ok, 0.0, detailBuf});
+  }
+
+  // --- Check 7: Custom UI framebuffer render, knob drag gestures, 10 presets & bypass click ---
+  {
+    struct MockUiBridge {
+      double params[wdf_phase90_gui::kGuiParamCount] = {
+          2.0, 0.0, 0.0, 3.25, 0.15, 0.65, 0.0, 4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0};
+      int beginCount = 0;
+      int valueCount = 0;
+      int endCount = 0;
+    } uiBridge;
+
+    wdf_phase90_gui::GuiCallbacks cb{};
+    cb.ctx = &uiBridge;
+    cb.getParam = [](void* ctx, uint32_t id) noexcept -> double {
+      const auto* b = static_cast<const MockUiBridge*>(ctx);
+      return (id < wdf_phase90_gui::kGuiParamCount) ? b->params[id] : 0.0;
+    };
+    cb.beginGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+      static_cast<MockUiBridge*>(ctx)->beginCount++;
+    };
+    cb.setParam = [](void* ctx, uint32_t id, double val) noexcept {
+      auto* b = static_cast<MockUiBridge*>(ctx);
+      if (id < wdf_phase90_gui::kGuiParamCount) {
+        b->params[id] = val;
+        b->valueCount++;
+      }
+    };
+    cb.endGesture = [](void* ctx, uint32_t /*id*/) noexcept {
+      static_cast<MockUiBridge*>(ctx)->endCount++;
+    };
+    cb.getTelemetry = [](void* /*ctx*/, wdf_phase90_gui::GuiTelemetry* out) noexcept {
+      out->lfoPhase = 0.25f;
+      out->lfoVoltageV = 3.31f;
+      out->rJfetOhms = 11400.0f;
+      out->breakFreqHz = 640.0f;
+      out->peakIn = 0.35f;
+      out->peakOut = 0.34f;
+      out->sampleRate = 48000.0f;
+    };
+
+    wdf_phase90_gui::WdfPhase90GuiRenderer renderer;
+    renderer.setCallbacks(cb);
+    renderer.render();
+
+    const uint32_t* fb = renderer.framebuffer();
+    bool renderOk = (fb != nullptr);
+    if (renderOk) {
+      // Sample MXR tangerine panel pixel (60, 120) vs dark oscilloscope CRT corner (266, 98)
+      const uint32_t orangePx = fb[120u * wdf_phase90_gui::kLogicalWidth + 60u];
+      const uint32_t scopePx = fb[98u * wdf_phase90_gui::kLogicalWidth + 266u];
+      const uint32_t oR = (orangePx >> 16) & 0xFFu;
+      const uint32_t oB = orangePx & 0xFFu;
+      const uint32_t sR = (scopePx >> 16) & 0xFFu;
+      const uint32_t sG = (scopePx >> 8) & 0xFFu;
+      renderOk = (oR > 180u && oB < 80u && sR < 35u && sG < 40u);
+    }
+
+    // Drag hero SPEED knob up 40 px -> emits BEGIN, VALUE, END and increases Speed > 2.0 Hz
+    renderer.onMouseDown(125.0f, 194.0f, false);
+    renderer.onMouseMove(125.0f, 154.0f, false);
+    renderer.onMouseUp();
+    const bool dragOk = (uiBridge.beginCount == 1 && uiBridge.endCount == 1 &&
+                         uiBridge.valueCount >= 1 && uiBridge.params[0] > 3.0);
+
+    // Double-click SPEED knob -> resets to canonical 2.0 Hz
+    renderer.onMouseDown(125.0f, 194.0f, true);
+    const bool resetOk = (std::fabs(uiBridge.params[0] - 2.0) < 1e-6);
+
+    // Cycle all 10 factory presets via Next button '>' (566, 27)
+    bool presetsOk = true;
+    for (uint32_t pIdx = 1u; pIdx <= wdf_phase90_gui::kFactoryPresetCount; ++pIdx) {
+      renderer.onMouseDown(566.0f, 27.0f, false);
+      renderer.render();
+      const uint32_t expectedIdx = pIdx % wdf_phase90_gui::kFactoryPresetCount;
+      const auto& pr = wdf_phase90_gui::kFactoryPresets[expectedIdx];
+      if (std::fabs(uiBridge.params[0] - pr.speedHz) > 1e-6 ||
+          std::fabs(uiBridge.params[7] - pr.stages) > 1e-6 ||
+          std::fabs(uiBridge.params[8] - pr.feedback) > 1e-6 ||
+          renderer.activePresetIndex() != static_cast<int32_t>(expectedIdx)) {
+        presetsOk = false;
+        break;
+      }
+    }
+
+    // Click metallic stomp footswitch (125, 354) to toggle Bypass ON then OFF
+    renderer.onMouseDown(125.0f, 354.0f, false);
+    const bool bypOn = (uiBridge.params[13] >= 0.5);
+    renderer.onMouseDown(125.0f, 354.0f, false);
+    const bool bypOff = (uiBridge.params[13] < 0.5);
+
+    const bool ok = renderOk && dragOk && resetOk && presetsOk && bypOn && bypOff;
+    char detailBuf[160];
+    if (ok) {
+      std::snprintf(detailBuf, sizeof(detailBuf),
+                    "760x440 BGRA faceplate + drag/reset gestures + 10 presets + bypass");
+    } else {
+      std::snprintf(detailBuf, sizeof(detailBuf),
+                    "failed subchecks: render=%d drag=%d reset=%d presets=%d bypOn=%d bypOff=%d",
+                    renderOk ? 1 : 0, dragOk ? 1 : 0, resetOk ? 1 : 0, presetsOk ? 1 : 0,
+                    bypOn ? 1 : 0, bypOff ? 1 : 0);
+    }
+    checks.push_back({"custom_ui_renderer_presets_and_gestures", ok, 0.0, detailBuf});
+  }
+
   // --- Benchmark: Stereo 128-sample render quantum throughput @ 48 kHz (float32 DAW path) ---
   double avgQuantumMs = 0.0;
   double realtimeFactor = 0.0;
@@ -666,7 +799,7 @@ int main(int argc, char** argv) {
     std::printf("  ]\n");
     std::printf("}\n");
   } else {
-    std::printf("=== M4.2 CLAP Plugin Conformance & Parity Host Test ===\n");
+    std::printf("=== M4.3 CLAP Plugin + Custom UI Conformance & Parity Host Test ===\n");
     std::printf("Plugin : %s (%s) v%s [CLAP %u.%u.%u]\n", desc->name, desc->id,
                 desc->version ? desc->version : "", entry->clap_version.major,
                 entry->clap_version.minor, entry->clap_version.revision);

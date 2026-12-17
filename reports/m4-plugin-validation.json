@@ -1,20 +1,20 @@
 {
-  "schemaVersion": "4.2.0",
-  "generatedAt": "2026-12-17T02:37:29.211Z",
+  "schemaVersion": "4.3.0",
+  "generatedAt": "2026-12-17T18:54:56.411Z",
   "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
   "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
-  "clapBinaryBytes": 48040,
+  "clapBinaryBytes": 191664,
   "pluginId": "io.github.ovelhaaa.wdf-phase90",
   "pluginName": "WDF Phase 90",
-  "pluginVersion": "0.4.2",
+  "pluginVersion": "0.4.3",
   "clapVersion": "1.2.6",
   "paramCount": 14,
   "status": "pass",
   "stereoBenchmark48k": {
     "quantumFrames": 128,
-    "avgQuantumMs": 0.030306,
-    "budgetUtilizationPct": 1.1365,
-    "realtimeFactor": 87.99
+    "avgQuantumMs": 0.019859,
+    "budgetUtilizationPct": 0.7447,
+    "realtimeFactor": 134.28
   },
   "checks": [
     {
@@ -64,6 +64,18 @@
       "passed": true,
       "maxAbsError": 0,
       "detail": "bytes=124"
+    },
+    {
+      "name": "gui_extension_lifecycle",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "api=x11 size=760x440 embedded=true"
+    },
+    {
+      "name": "custom_ui_renderer_presets_and_gestures",
+      "passed": true,
+      "maxAbsError": 0,
+      "detail": "760x440 BGRA faceplate + drag/reset gestures + 10 presets + bypass"
     }
   ]
 }

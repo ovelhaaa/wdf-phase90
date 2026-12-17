@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
 cmake_policy(SET CMP0091 NEW)
 
-project(WDFPhase90Plugin VERSION 0.4.2 LANGUAGES C CXX)
+project(WDFPhase90Plugin VERSION 0.4.3 LANGUAGES C CXX)
 
 # Match clap-wrapper's static MSVC runtime consistently across ALL targets on Windows
 if(MSVC)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "" FORCE)
 endif()
 
-# Enable Objective-C / Objective-C++ at root scope on macOS so clap-wrapper VST3 targets compile .mm sources
+# Enable Objective-C / Objective-C++ at root scope on macOS for Cocoa GUI & clap-wrapper VST3 targets
 if(APPLE)
   if(NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET STREQUAL "")
     set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "" FORCE)
@@ -23,6 +23,34 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 option(WDF_BUILD_CLAP_WRAPPER "Build VST3 via free-audio/clap-wrapper alongside native CLAP" ON)
 option(WDF_BUILD_HOST_TEST "Build standalone CLAP conformance & numerical parity host test" ON)
+
+# Select native OS GUI backend source & libraries
+set(WDF_PLUGIN_SOURCES
+  ${CMAKE_CURRENT_SOURCE_DIR}/wdf_phase90_clap.cpp
+)
+set(WDF_GUI_LIBS "")
+set(WDF_GUI_DEFS "")
+
+if(APPLE)
+  list(APPEND WDF_PLUGIN_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/gui/wdf_phase90_gui_macos.mm
+  )
+  list(APPEND WDF_GUI_LIBS "-framework Cocoa" "-framework CoreGraphics")
+elseif(WIN32)
+  list(APPEND WDF_PLUGIN_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/gui/wdf_phase90_gui_platform.cpp
+  )
+  list(APPEND WDF_GUI_LIBS user32 gdi32)
+else()
+  list(APPEND WDF_PLUGIN_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/gui/wdf_phase90_gui_platform.cpp
+  )
+  find_package(X11 QUIET)
+  if(X11_FOUND)
+    list(APPEND WDF_GUI_DEFS WDF_GUI_HAS_X11=1)
+    list(APPEND WDF_GUI_LIBS X11::X11)
+  endif()
+endif()
 
 include(FetchContent)
 
@@ -51,15 +79,16 @@ if(WDF_BUILD_CLAP_WRAPPER)
 
   # Core plugin implementation compiled as a static library (separate ENTRY_SOURCE holds clap_entry)
   add_library(wdf_phase90_clap_impl STATIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/wdf_phase90_clap.cpp
+    ${WDF_PLUGIN_SOURCES}
   )
-  target_compile_definitions(wdf_phase90_clap_impl PRIVATE WDF_CLAP_SEPARATE_ENTRY=1)
+  target_compile_definitions(wdf_phase90_clap_impl PRIVATE WDF_CLAP_SEPARATE_ENTRY=1 ${WDF_GUI_DEFS})
   target_include_directories(wdf_phase90_clap_impl
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/../cpp
+      ${CMAKE_CURRENT_SOURCE_DIR}
   )
-  # PUBLIC so make_clapfirst_plugins's ENTRY_SOURCE target (WDFPhase90_clap) inherits <clap/clap.h>
-  target_link_libraries(wdf_phase90_clap_impl PUBLIC clap)
+  # PUBLIC so make_clapfirst_plugins's ENTRY_SOURCE & VST3 targets inherit <clap/clap.h> and OS GUI libs
+  target_link_libraries(wdf_phase90_clap_impl PUBLIC clap ${WDF_GUI_LIBS})
 
   if(MSVC)
     target_compile_options(wdf_phase90_clap_impl PRIVATE /W4 /O2 /D_CRT_SECURE_NO_WARNINGS)
@@ -79,10 +108,15 @@ if(WDF_BUILD_CLAP_WRAPPER)
 else()
   # Lean standalone native .clap binary without clap-wrapper
   add_library(WDFPhase90_clap MODULE
-    ${CMAKE_CURRENT_SOURCE_DIR}/wdf_phase90_clap.cpp
+    ${WDF_PLUGIN_SOURCES}
   )
-  target_include_directories(WDFPhase90_clap PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../cpp)
-  target_link_libraries(WDFPhase90_clap PRIVATE clap)
+  target_compile_definitions(WDFPhase90_clap PRIVATE ${WDF_GUI_DEFS})
+  target_include_directories(WDFPhase90_clap
+    PRIVATE
+      ${CMAKE_CURRENT_SOURCE_DIR}/../cpp
+      ${CMAKE_CURRENT_SOURCE_DIR}
+  )
+  target_link_libraries(WDFPhase90_clap PRIVATE clap ${WDF_GUI_LIBS})
   if(MSVC)
     target_compile_options(WDFPhase90_clap PRIVATE /W4 /O2 /D_CRT_SECURE_NO_WARNINGS)
   else()
@@ -115,6 +149,7 @@ if(WDF_BUILD_HOST_TEST)
   target_include_directories(wdf_phase90_clap_host_test
     PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR}/../cpp
+      ${CMAKE_CURRENT_SOURCE_DIR}
   )
   target_link_libraries(wdf_phase90_clap_host_test PRIVATE clap)
   if(UNIX AND NOT APPLE)
