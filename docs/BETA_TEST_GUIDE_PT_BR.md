@@ -22,7 +22,7 @@ Extraia o arquivo `.zip` recebido e copie o arquivo/pasta do plugin para a pasta
 ### Windows (64 bits)
 - **CLAP:** copie `CLAP\Duna Stereo Phaser.clap` para  
   `C:\Program Files\Common Files\CLAP\`
-- **VST3:** copie a pasta `VST3\Duna Stereo Phaser.vst3` para  
+- **VST3:** copie o arquivo ou pacote `VST3\Duna Stereo Phaser.vst3` para
   `C:\Program Files\Common Files\VST3\`
 
 ### macOS (Apple Silicon)
