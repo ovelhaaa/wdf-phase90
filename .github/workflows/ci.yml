@@ -36,6 +36,12 @@ jobs:
       - name: Build & verify M4.2/M4.3 native CLAP 1.2 stereo desktop plugin conformance, UI & parity
         run: npm run validate:plugin
 
+      - name: Run M6 desktop stress, state fuzzing, click tests & ASan/UBSan/TSan sanitizers
+        run: npm run validate:desktop
+
+      - name: Run M6 desktop DSP & GUI performance benchmarks
+        run: npm run benchmark:desktop
+
       - name: Run M5 numerical precision study (float64 vs. mixed vs. float32 + 4-ch SIMD)
         run: npm run validate:precision
 
@@ -58,13 +64,14 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: m1-m5-offline-validation-reports
+          name: m1-m6-offline-validation-reports
           path: |
             reports/m1-benchmark-report.json
             reports/m2-*.json
             reports/m3-*.json
             reports/m4-*.json
             reports/m5-*.json
+            reports/m6-*.json
             baselines/m1-baseline-pre-fix.json
             baselines/m1-baseline-post-fix.json
           if-no-files-found: warn

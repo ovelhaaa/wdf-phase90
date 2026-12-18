@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-16T21:35:30.148Z",
+  "generatedAt": "2026-12-18T00:03:31.706Z",
   "runtime": {
     "nodeVersion": "v22.24.0",
     "platform": "linux",
@@ -10,9 +10,9 @@
     "status": "pass",
     "distPresent": true,
     "workletBundleFound": true,
-    "workletBundleFile": "dist/assets/Phase90AudioWorkletProcessor-wFxrL9dW.js",
+    "workletBundleFile": "dist/assets/Phase90AudioWorkletProcessor-BZG6cEYP.js",
     "workerBundleFound": true,
-    "workerBundleFile": "dist/assets/referenceLabWorker-Cz9aut6l.js",
+    "workerBundleFile": "dist/assets/referenceLabWorker-EXjcVPjl.js",
     "relativeBaseHtml": true,
     "errors": []
   },

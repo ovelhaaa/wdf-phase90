@@ -82,11 +82,25 @@ struct PlatformWindowImpl {
 
   float toLogicalX(LPARAM lp) const noexcept {
     const int16_t rawX = static_cast<int16_t>(lp & 0xFFFF);
+    if (hwnd) {
+      RECT rc{};
+      if (GetClientRect(hwnd, &rc) && (rc.right - rc.left) > 0) {
+        return static_cast<float>(static_cast<double>(rawX) * static_cast<double>(kLogicalWidth) /
+                                  static_cast<double>(rc.right - rc.left));
+      }
+    }
     return static_cast<float>(static_cast<double>(rawX) / (scale > 0.1 ? scale : 1.0));
   }
 
   float toLogicalY(LPARAM lp) const noexcept {
     const int16_t rawY = static_cast<int16_t>((lp >> 16) & 0xFFFF);
+    if (hwnd) {
+      RECT rc{};
+      if (GetClientRect(hwnd, &rc) && (rc.bottom - rc.top) > 0) {
+        return static_cast<float>(static_cast<double>(rawY) * static_cast<double>(kLogicalHeight) /
+                                  static_cast<double>(rc.bottom - rc.top));
+      }
+    }
     return static_cast<float>(static_cast<double>(rawY) / (scale > 0.1 ? scale : 1.0));
   }
 
@@ -127,14 +141,27 @@ struct PlatformWindowImpl {
         return 0;
       }
       case WM_LBUTTONDBLCLK: {
+        if (GetCapture() == hwnd) {
+          ReleaseCapture();
+        }
         self->renderer->onMouseDown(self->toLogicalX(lp), self->toLogicalY(lp), true);
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
       }
       case WM_MOUSEMOVE: {
         const bool shift = (wp & MK_SHIFT) != 0;
+        const int32_t prevHover = self->renderer->hoverKnobIndex();
+        const bool wasDragging = self->renderer->isDragging();
+        if (wasDragging && (wp & MK_LBUTTON) == 0) {
+          if (GetCapture() == hwnd) ReleaseCapture();
+          self->renderer->onMouseUp();
+          InvalidateRect(hwnd, nullptr, FALSE);
+          return 0;
+        }
         self->renderer->onMouseMove(self->toLogicalX(lp), self->toLogicalY(lp), shift);
-        InvalidateRect(hwnd, nullptr, FALSE);
+        if (wasDragging || self->renderer->isDragging() || self->renderer->hoverKnobIndex() != prevHover) {
+          InvalidateRect(hwnd, nullptr, FALSE);
+        }
         return 0;
       }
       case WM_LBUTTONUP: {
@@ -145,8 +172,16 @@ struct PlatformWindowImpl {
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
       }
-      case WM_CAPTURECHANGED: {
-        self->renderer->onMouseUp();
+      case WM_CAPTURECHANGED:
+      case WM_CANCELMODE:
+      case WM_KILLFOCUS: {
+        if (msg != WM_CAPTURECHANGED && GetCapture() == hwnd) {
+          ReleaseCapture();
+        }
+        if (self->renderer->isDragging()) {
+          self->renderer->onMouseUp();
+          InvalidateRect(hwnd, nullptr, FALSE);
+        }
         return 0;
       }
       case WM_MOUSEWHEEL: {
@@ -154,8 +189,17 @@ struct PlatformWindowImpl {
         pt.x = static_cast<int16_t>(lp & 0xFFFF);
         pt.y = static_cast<int16_t>((lp >> 16) & 0xFFFF);
         ScreenToClient(hwnd, &pt);
-        const float lx = static_cast<float>(static_cast<double>(pt.x) / (self->scale > 0.1 ? self->scale : 1.0));
-        const float ly = static_cast<float>(static_cast<double>(pt.y) / (self->scale > 0.1 ? self->scale : 1.0));
+        RECT rc{};
+        float lx = 0.0f, ly = 0.0f;
+        if (GetClientRect(hwnd, &rc) && (rc.right - rc.left) > 0 && (rc.bottom - rc.top) > 0) {
+          lx = static_cast<float>(static_cast<double>(pt.x) * static_cast<double>(kLogicalWidth) /
+                                  static_cast<double>(rc.right - rc.left));
+          ly = static_cast<float>(static_cast<double>(pt.y) * static_cast<double>(kLogicalHeight) /
+                                  static_cast<double>(rc.bottom - rc.top));
+        } else {
+          lx = static_cast<float>(static_cast<double>(pt.x) / (self->scale > 0.1 ? self->scale : 1.0));
+          ly = static_cast<float>(static_cast<double>(pt.y) / (self->scale > 0.1 ? self->scale : 1.0));
+        }
         const int16_t wheelDelta = static_cast<int16_t>((wp >> 16) & 0xFFFF);
         const float steps = static_cast<float>(wheelDelta) / 120.0f;
         const bool shift = (GET_KEYSTATE_WPARAM(wp) & MK_SHIFT) != 0;
@@ -212,8 +256,10 @@ bool WdfPhase90GuiWindow::create(const char* api, bool isFloating) noexcept {
 }
 
 void WdfPhase90GuiWindow::destroy() noexcept {
+  renderer_.cancelActiveDrag();
   if (impl_) {
     if (impl_->hwnd) {
+      if (GetCapture() == impl_->hwnd) ReleaseCapture();
       KillTimer(impl_->hwnd, kWin32TimerId);
       DestroyWindow(impl_->hwnd);
       impl_->hwnd = nullptr;
@@ -275,9 +321,10 @@ bool WdfPhase90GuiWindow::setParent(const clap_window_t* window) noexcept {
 }
 
 bool WdfPhase90GuiWindow::show() noexcept {
-  visible_ = true;
-  if (impl_ && impl_->hwnd) {
+  visible_ = created_;
+  if (impl_ && impl_->hwnd && visible_) {
     ShowWindow(impl_->hwnd, SW_SHOWNA);
+    SetTimer(impl_->hwnd, kWin32TimerId, 33u, nullptr);
     InvalidateRect(impl_->hwnd, nullptr, FALSE);
   }
   return created_;
@@ -285,7 +332,10 @@ bool WdfPhase90GuiWindow::show() noexcept {
 
 bool WdfPhase90GuiWindow::hide() noexcept {
   visible_ = false;
+  renderer_.cancelActiveDrag();
   if (impl_ && impl_->hwnd) {
+    if (GetCapture() == impl_->hwnd) ReleaseCapture();
+    KillTimer(impl_->hwnd, kWin32TimerId);
     ShowWindow(impl_->hwnd, SW_HIDE);
   }
   return created_;
@@ -329,7 +379,13 @@ struct PlatformWindowImpl {
                             reinterpret_cast<char*>(const_cast<uint32_t*>(px)),
                             kLogicalWidth, kLogicalHeight, 32, 0);
       if (xImage) {
-        xImage->byte_order = LSBFirst;
+        if (xImage->bits_per_pixel != 32) {
+          xImage->data = nullptr;
+          XDestroyImage(xImage);
+          xImage = nullptr;
+        } else {
+          xImage->byte_order = LSBFirst;
+        }
       }
     }
     if (xImage) {
@@ -339,8 +395,8 @@ struct PlatformWindowImpl {
     }
   }
 
-  void pumpEvents() noexcept {
-    if (!display || !window || !renderer) return;
+  bool pumpEvents() noexcept {
+    if (!display || !window || !renderer) return false;
     bool needsRedraw = false;
     while (XPending(display) > 0) {
       XEvent ev{};
@@ -350,6 +406,12 @@ struct PlatformWindowImpl {
       switch (ev.type) {
         case Expose:
           needsRedraw = true;
+          break;
+        case FocusOut:
+          if (renderer->isDragging()) {
+            renderer->cancelActiveDrag();
+            needsRedraw = true;
+          }
           break;
         case ButtonPress: {
           const float lx = static_cast<float>(ev.xbutton.x);
@@ -378,8 +440,17 @@ struct PlatformWindowImpl {
           const float lx = static_cast<float>(ev.xmotion.x);
           const float ly = static_cast<float>(ev.xmotion.y);
           const bool shift = (ev.xmotion.state & ShiftMask) != 0;
+          if (renderer->isDragging() && (ev.xmotion.state & Button1Mask) == 0) {
+            renderer->cancelActiveDrag();
+            needsRedraw = true;
+            break;
+          }
+          const int32_t prevHover = renderer->hoverKnobIndex();
+          const bool wasDrag = renderer->isDragging();
           renderer->onMouseMove(lx, ly, shift);
-          needsRedraw = true;
+          if (wasDrag || renderer->isDragging() || renderer->hoverKnobIndex() != prevHover) {
+            needsRedraw = true;
+          }
           break;
         }
         case ButtonRelease:
@@ -394,7 +465,9 @@ struct PlatformWindowImpl {
     }
     if (needsRedraw) {
       blit();
+      return true;
     }
+    return false;
   }
 };
 
@@ -428,6 +501,7 @@ bool WdfPhase90GuiWindow::create(const char* api, bool isFloating) noexcept {
 }
 
 void WdfPhase90GuiWindow::destroy() noexcept {
+  renderer_.cancelActiveDrag();
   if (impl_) {
     if (impl_->xImage) {
       impl_->xImage->data = nullptr; // Pixel memory owned by WdfPhase90GuiRenderer
@@ -453,10 +527,10 @@ void WdfPhase90GuiWindow::destroy() noexcept {
   visible_ = false;
 }
 
-bool WdfPhase90GuiWindow::setScale(double scale) noexcept {
-  if (!std::isfinite(scale) || scale < 0.5 || scale > 4.0) return false;
-  scale_ = 1.0; // X11 renders 1:1 native pixel buffer
-  return true;
+bool WdfPhase90GuiWindow::setScale(double /*scale*/) noexcept {
+  // X11 renders a fixed 1:1 960x500 logical pixel buffer; report false per CLAP spec.
+  scale_ = 1.0;
+  return false;
 }
 
 bool WdfPhase90GuiWindow::getSize(uint32_t* width, uint32_t* height) const noexcept {
@@ -480,7 +554,8 @@ bool WdfPhase90GuiWindow::setParent(const clap_window_t* window) noexcept {
                                         0, 0, 0);
     if (!impl_->window) return false;
     XSelectInput(impl_->display, impl_->window,
-                 ExposureMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask);
+                 ExposureMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask |
+                     FocusChangeMask);
     impl_->gc = XCreateGC(impl_->display, impl_->window, 0, nullptr);
   }
   XMapWindow(impl_->display, impl_->window);
@@ -490,8 +565,8 @@ bool WdfPhase90GuiWindow::setParent(const clap_window_t* window) noexcept {
 }
 
 bool WdfPhase90GuiWindow::show() noexcept {
-  visible_ = true;
-  if (impl_ && impl_->display && impl_->window) {
+  visible_ = created_;
+  if (impl_ && impl_->display && impl_->window && visible_) {
     XMapWindow(impl_->display, impl_->window);
     impl_->blit();
   }
@@ -500,6 +575,7 @@ bool WdfPhase90GuiWindow::show() noexcept {
 
 bool WdfPhase90GuiWindow::hide() noexcept {
   visible_ = false;
+  renderer_.cancelActiveDrag();
   if (impl_ && impl_->display && impl_->window) {
     XUnmapWindow(impl_->display, impl_->window);
     XFlush(impl_->display);
@@ -509,8 +585,9 @@ bool WdfPhase90GuiWindow::hide() noexcept {
 
 void WdfPhase90GuiWindow::onTimerTick() noexcept {
   if (impl_ && impl_->display && impl_->window && visible_) {
-    impl_->pumpEvents();
-    impl_->blit();
+    if (!impl_->pumpEvents()) {
+      impl_->blit();
+    }
   }
 }
 
@@ -549,6 +626,7 @@ bool WdfPhase90GuiWindow::create(const char* api, bool isFloating) noexcept {
 }
 
 void WdfPhase90GuiWindow::destroy() noexcept {
+  renderer_.cancelActiveDrag();
   created_ = false;
   visible_ = false;
 }
@@ -578,6 +656,7 @@ bool WdfPhase90GuiWindow::show() noexcept {
 
 bool WdfPhase90GuiWindow::hide() noexcept {
   visible_ = false;
+  renderer_.cancelActiveDrag();
   return created_;
 }
 

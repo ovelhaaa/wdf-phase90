@@ -1,14 +1,14 @@
-# Duna Stereo Phaser (CLAP + VST3 + Custom Hardware UI)
+# Duna Stereo Phaser (CLAP + VST3 + Custom Hardware UI — `0.6.0-beta.1`)
 
-The **Duna Stereo Phaser** desktop audio plugin wraps the verified zero-allocation C++17 Wave Digital Filter core (`native/cpp/wdf_phase90_core.hpp`, Giampiccolo et al. DAFx-24) using a **CLAP-first** architecture (`free-audio/clap` v1.2.6 + `free-audio/clap-wrapper`) paired with a **zero-dependency custom hardware-inspired UI (`CLAP_EXT_GUI`)** and **10 curated factory presets**.
+The **Duna Stereo Phaser** desktop audio plugin (`io.github.ovelhaaa.wdf-phase90`, authoritative version in `native/plugin/VERSION.json`) wraps the verified zero-allocation C++17 Wave Digital Filter core (`native/cpp/wdf_phase90_core.hpp`, Giampiccolo et al. DAFx-24) using a **CLAP-first** architecture (`free-audio/clap` v1.2.6 + `free-audio/clap-wrapper`) paired with a **zero-dependency custom hardware-inspired UI (`CLAP_EXT_GUI`)** and **10 curated factory presets**.
 
 From a single cross-platform C++17 codebase (`native/plugin/`), CMake automatically compiles:
 
 | Platform | Built Formats | Native GUI Backend | Install Paths |
 |---|---|---|---|
-| **Windows (x64)** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | Win32 child `HWND` + `StretchDIBits` (`user32` / `gdi32`, HiDPI aware) | CLAP: `C:\Program Files\Common Files\CLAP\`<br>VST3: `C:\Program Files\Common Files\VST3\` |
-| **Linux (x64)** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | X11 child `Window` + `XPutImage` (`libX11` + `CLAP_EXT_TIMER_SUPPORT`) | CLAP: `~/.clap/` or `/usr/lib/clap/`<br>VST3: `~/.vst3/` or `/usr/lib/vst3/` |
-| **macOS** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | Cocoa `NSView` + `CGImage` (`Cocoa` / `CoreGraphics`, Retina ready) | CLAP: `~/Library/Audio/Plug-Ins/CLAP/`<br>VST3: `~/Library/Audio/Plug-Ins/VST3/` |
+| **Windows (x64)** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | Win32 child `HWND` + `StretchDIBits` (`user32` / `gdi32`, client-rect HiDPI pointer mapping) | CLAP: `C:\Program Files\Common Files\CLAP\`<br>VST3: `C:\Program Files\Common Files\VST3\` |
+| **Linux (x64)** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | X11 child `Window` + `XPutImage` (`libX11` + `CLAP_EXT_TIMER_SUPPORT`, 32-bpp guard) | CLAP: `~/.clap/` or `/usr/lib/clap/`<br>VST3: `~/.vst3/` or `/usr/lib/vst3/` |
+| **macOS (arm64)** | **`Duna Stereo Phaser.clap`** + **`Duna Stereo Phaser.vst3`** | Cocoa `NSView` + `CGImage` (`Cocoa` / `CoreGraphics`, bounds-mapped Retina pointer scaling) | CLAP: `~/Library/Audio/Plug-Ins/CLAP/`<br>VST3: `~/Library/Audio/Plug-Ins/VST3/` |
 
 ---
 
@@ -50,12 +50,13 @@ Pre-built **Windows x64**, **Linux x64**, and **macOS** bundles are uploaded aut
 - **Double & Single Precision**: Native 64-bit (`data64`, `0.00e+0` bit-identical to `MXRPhase90WdfCore`) and 32-bit (`data32`) audio buffer support, safe in-place processing (`in == out`), and NaN/Inf input sanitization.
 - **Sample-Accurate Automation**: Splits audio blocks on exact `CLAP_EVENT_PARAM_VALUE` timestamps across all 14 parameters, with `value_to_text` / `text_to_value` formatting and inactive `flush()`.
 - **Deterministic State Persistence**: Endian-safe binary `CLAP_EXT_STATE` save/load (`"WP90"` v1 header).
+- **Click-Free Bypass & Mix Transitions (M6):** Zero-latency 5 ms linear crossfade ramp on Bypass & Mix changes (`35.4 dB` excess-step click suppression while preserving `0.00e+0` steady-state parity), plus atomic NaN-rejecting `"WP90"` v1 state loading and guaranteed gesture-end queue slot reservation.
 - **Zero-Latency + Analytical Tail**: Reports `0` samples latency (`CLAP_EXT_LATENCY`) and feedback-aware decay tail (`CLAP_EXT_TAIL`).
-- **Real-Time Safety**: Zero heap allocations, zero locks, and `-fno-exceptions -fno-rtti` compatible on the audio thread.
+- **Real-Time Safety**: Zero heap allocations, zero locks, lock-free atomics, and `-fno-exceptions -fno-rtti` compatible on the audio thread (verified under ASan, UBSan, and TSan).
 
 ---
 
-## Building Locally
+## Building, Validating & Packaging Locally
 
 ### Windows (Visual Studio 2022+ / CMake 3.20+)
 
@@ -73,10 +74,13 @@ cmake -S native/plugin -B build-plugin -DCMAKE_BUILD_TYPE=Release -DWDF_BUILD_CL
 cmake --build build-plugin --parallel
 ```
 
-### Offline Fast Validation (No CMake Required)
+### Offline Validation, Stress, Sanitizers, Benchmarks & Private Beta Packaging (No CMake Required)
 
 ```bash
-npm run validate:plugin
+npm run validate:plugin     # 10-check CLAP conformance, GUI & 4-rate parity (0.00e+0)
+npm run validate:desktop    # M6 stress, state fuzz, click tests, ASan+UBSan & TSan
+npm run benchmark:desktop   # Single & 1–32x multi-instance DSP + 960x500 GUI benchmarks
+npm run package:beta        # Clean Private Beta zip archive + SHA256SUMS.txt
 ```
 
-Compiles `references/cache/wdf_phase90.clap` with `g++ -std=c++17 -O3 -shared -fPIC -fno-exceptions -fno-rtti -Wall -Wextra -Werror` and runs the 10-check C++ CLAP host conformance, `CLAP_EXT_GUI` lifecycle, custom UI renderer/preset/gesture, and multi-rate (`44.1 / 48 / 96 / 192 kHz`) parity suite, saving `reports/m4-plugin-validation.json`.
+See `docs/M6_PRODUCTION_READINESS.md`, `docs/M6_DEPENDENCY_AUDIT.md`, `docs/M6_BETA_RELEASE_CHECKLIST.md`, and `docs/BETA_TEST_GUIDE_PT_BR.md` for complete Private Beta documentation.

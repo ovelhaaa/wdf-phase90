@@ -1,0 +1,202 @@
+{
+  "schemaVersion": "6.0.0",
+  "generatedAt": "2026-12-18T00:03:13.106Z",
+  "status": "PASS",
+  "product": {
+    "productName": "Duna Stereo Phaser",
+    "projectName": "wdf-phase90",
+    "pluginId": "io.github.ovelhaaa.wdf-phase90",
+    "vendor": "ovelhaaa (wdf-phase90)",
+    "url": "https://github.com/ovelhaaa/wdf-phase90",
+    "version": "0.6.0-beta.1",
+    "numericVersion": "0.6.0",
+    "major": 0,
+    "minor": 6,
+    "patch": 0,
+    "prerelease": "beta.1",
+    "clapVersion": "1.2.6",
+    "formats": [
+      "CLAP",
+      "VST3"
+    ]
+  },
+  "environment": {
+    "os": "linux 4.19.0-gvisor",
+    "arch": "x64",
+    "cpuModel": "unknown",
+    "cpuCores": 2,
+    "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror"
+  },
+  "pluginName": "Duna Stereo Phaser",
+  "pluginVersion": "0.6.0-beta.1",
+  "createDestroyMs": {
+    "avgMs": 0.002078,
+    "medianMs": 0.001251,
+    "p95Ms": 0.005358,
+    "p99Ms": 0.033458,
+    "maxMs": 0.033458
+  },
+  "dspSingleInstance": [
+    {
+      "sampleRateHz": 44100,
+      "blockSize": 64,
+      "budgetMs": 1.4512,
+      "avgMs": 0.008848,
+      "medianMs": 0.008169,
+      "p95Ms": 0.013174,
+      "p99Ms": 0.019269,
+      "maxMs": 0.080106,
+      "budgetUtilizationPct": 0.6097,
+      "realtimeFactor": 164.02
+    },
+    {
+      "sampleRateHz": 48000,
+      "blockSize": 64,
+      "budgetMs": 1.3333,
+      "avgMs": 0.00928,
+      "medianMs": 0.008373,
+      "p95Ms": 0.013119,
+      "p99Ms": 0.017986,
+      "maxMs": 0.370948,
+      "budgetUtilizationPct": 0.696,
+      "realtimeFactor": 143.68
+    },
+    {
+      "sampleRateHz": 48000,
+      "blockSize": 128,
+      "budgetMs": 2.6667,
+      "avgMs": 0.017373,
+      "medianMs": 0.01615,
+      "p95Ms": 0.022,
+      "p99Ms": 0.033121,
+      "maxMs": 0.390385,
+      "budgetUtilizationPct": 0.6515,
+      "realtimeFactor": 153.49
+    },
+    {
+      "sampleRateHz": 48000,
+      "blockSize": 256,
+      "budgetMs": 5.3333,
+      "avgMs": 0.036435,
+      "medianMs": 0.033594,
+      "p95Ms": 0.049032,
+      "p99Ms": 0.073018,
+      "maxMs": 0.213594,
+      "budgetUtilizationPct": 0.6832,
+      "realtimeFactor": 146.38
+    },
+    {
+      "sampleRateHz": 96000,
+      "blockSize": 128,
+      "budgetMs": 1.3333,
+      "avgMs": 0.019103,
+      "medianMs": 0.016766,
+      "p95Ms": 0.024766,
+      "p99Ms": 0.04295,
+      "maxMs": 0.244436,
+      "budgetUtilizationPct": 1.4327,
+      "realtimeFactor": 69.8
+    },
+    {
+      "sampleRateHz": 192000,
+      "blockSize": 256,
+      "budgetMs": 1.3333,
+      "avgMs": 0.03701,
+      "medianMs": 0.03359,
+      "p95Ms": 0.050069,
+      "p99Ms": 0.066183,
+      "maxMs": 0.296457,
+      "budgetUtilizationPct": 2.7758,
+      "realtimeFactor": 36.03
+    }
+  ],
+  "dspMultiInstance48k128": [
+    {
+      "instances": 1,
+      "budgetMs": 2.6667,
+      "avgMs": 0.017093,
+      "medianMs": 0.015977,
+      "p95Ms": 0.023267,
+      "p99Ms": 0.025449,
+      "maxMs": 0.046631,
+      "budgetUtilizationPct": 0.641,
+      "perInstanceAvgMs": 0.017093,
+      "rssDeltaMb": 0
+    },
+    {
+      "instances": 8,
+      "budgetMs": 2.6667,
+      "avgMs": 0.144128,
+      "medianMs": 0.135859,
+      "p95Ms": 0.175663,
+      "p99Ms": 0.199532,
+      "maxMs": 1.451193,
+      "budgetUtilizationPct": 5.4048,
+      "perInstanceAvgMs": 0.018016,
+      "rssDeltaMb": 0.129
+    },
+    {
+      "instances": 16,
+      "budgetMs": 2.6667,
+      "avgMs": 0.299196,
+      "medianMs": 0.276776,
+      "p95Ms": 0.36903,
+      "p99Ms": 0.667507,
+      "maxMs": 1.385893,
+      "budgetUtilizationPct": 11.2198,
+      "perInstanceAvgMs": 0.0187,
+      "rssDeltaMb": 0.129
+    },
+    {
+      "instances": 32,
+      "budgetMs": 2.6667,
+      "avgMs": 0.563448,
+      "medianMs": 0.54117,
+      "p95Ms": 0.662504,
+      "p99Ms": 0.984594,
+      "maxMs": 1.742596,
+      "budgetUtilizationPct": 21.1293,
+      "perInstanceAvgMs": 0.017608,
+      "rssDeltaMb": 0.262
+    }
+  ],
+  "guiRenderer": {
+    "logicalSize": "960x500",
+    "targetFps": 30,
+    "frameBudgetMs": 33.3333,
+    "editorBufferMemoryMb": 3.662,
+    "plateCacheSpeedup": 4.37,
+    "coldFirstFrameWithChassisBuild": {
+      "avgMs": 17.848031,
+      "medianMs": 18.194317,
+      "p95Ms": 19.224835,
+      "p99Ms": 19.224835,
+      "maxMs": 19.224835
+    },
+    "steadyAnimatedFrame30Hz": {
+      "avgMs": 4.086918,
+      "medianMs": 4.031872,
+      "p95Ms": 4.44971,
+      "p99Ms": 4.827848,
+      "maxMs": 6.795458,
+      "cpuPctAt30Hz": 12.261
+    },
+    "continuousKnobDragFrame": {
+      "avgMs": 4.150756,
+      "medianMs": 4.062953,
+      "p95Ms": 4.847114,
+      "p99Ms": 5.088574,
+      "maxMs": 8.098732,
+      "cpuPctAt30Hz": 12.452
+    },
+    "fourOpenEditorsCombinedFrame": {
+      "avgMs": 15.687222,
+      "medianMs": 15.789239,
+      "p95Ms": 17.198093,
+      "p99Ms": 17.779485,
+      "maxMs": 17.779485,
+      "cpuPctAt30Hz": 47.062
+    }
+  }
+}

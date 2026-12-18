@@ -168,6 +168,7 @@ class WdfPhase90GuiRenderer {
 
   ~WdfPhase90GuiRenderer() noexcept {
     delete[] plate_;
+    plate_ = nullptr;
     delete[] pixels_;
     pixels_ = nullptr;
   }
@@ -186,19 +187,29 @@ class WdfPhase90GuiRenderer {
   // Pointer Interaction API (Logical Coordinates [0..960] x [0..500])
   // -------------------------------------------------------------------------
 
+  bool isDragging() const noexcept { return dragKnob_ >= 0; }
+  int32_t hoverKnobIndex() const noexcept { return hoverKnob_; }
+  void cancelActiveDrag() noexcept { onMouseUp(); }
+
   void onMouseMove(float x, float y, bool shiftDown) noexcept {
     hoverKnob_ = hitTestKnob(x, y);
     if (dragKnob_ >= 0) {
       const KnobSpec& k = knobs_[dragKnob_];
-      const float dy = dragStartY_ - y;
+      const float dy = lastDragY_ - y;
+      lastDragY_ = y;
       const float sensitivity = shiftDown ? 520.0f : 145.0f;
-      const double nextNorm = detail::clampD(dragStartNorm_ + static_cast<double>(dy / sensitivity), 0.0, 1.0);
-      const double nextVal = denormalizeKnob(k, nextNorm);
+      dragAccumNorm_ = detail::clampD(dragAccumNorm_ + static_cast<double>(dy / sensitivity), 0.0, 1.0);
+      const double nextVal = denormalizeKnob(k, dragAccumNorm_);
       emitParamValue(k.paramId, nextVal);
     }
   }
 
   void onMouseDown(float x, float y, bool isDoubleClick) noexcept {
+    // Close any previously active drag gesture before starting a new interaction
+    if (dragKnob_ >= 0) {
+      onMouseUp();
+    }
+
     // 1. Preset selector arrows & center click
     if (rectPresetPrev_.contains(x, y)) {
       const int32_t base = (activePresetIndex_ >= 0) ? activePresetIndex_ : 0;
@@ -239,8 +250,8 @@ class WdfPhase90GuiRenderer {
         return;
       }
       dragKnob_ = kIdx;
-      dragStartY_ = y;
-      dragStartNorm_ = normalizeKnob(k, queryParam(k.paramId));
+      lastDragY_ = y;
+      dragAccumNorm_ = normalizeKnob(k, queryParam(k.paramId));
       if (callbacks_.beginGesture) {
         callbacks_.beginGesture(callbacks_.ctx, k.paramId);
       }
@@ -303,6 +314,7 @@ class WdfPhase90GuiRenderer {
   void applyPreset(uint32_t presetIndex) noexcept {
     if (presetIndex >= kFactoryPresetCount) return;
     if (callbacks_.beginBatch && !callbacks_.beginBatch(callbacks_.ctx, 13u * 3u)) return;
+    inBatch_ = true;
     const FactoryPreset& pr = kFactoryPresets[presetIndex];
     activePresetIndex_ = static_cast<int32_t>(presetIndex);
 
@@ -320,6 +332,7 @@ class WdfPhase90GuiRenderer {
     emitDiscreteClick(kGuiParamAnalogWarmth, pr.analogWarmth);
     emitDiscreteClick(kGuiParamMix, pr.mix);
     emitDiscreteClick(kGuiParamStereoPhaseDeg, pr.stereoPhaseDeg);
+    inBatch_ = false;
     if (callbacks_.commitBatch) callbacks_.commitBatch(callbacks_.ctx);
   }
 
@@ -357,11 +370,13 @@ class WdfPhase90GuiRenderer {
   // Send the voicing as explicit gestures, so the host sees all changed values.
   void selectVoicing(bool vintage) noexcept {
     if (callbacks_.beginBatch && !callbacks_.beginBatch(callbacks_.ctx, 5u * 3u)) return;
+    inBatch_ = true;
     emitDiscreteClick(kGuiParamProfile, vintage);
     emitDiscreteClick(kGuiParamJfetModel, vintage);
     emitDiscreteClick(kGuiParamLfoShape, vintage);
     emitDiscreteClick(kGuiParamJfetSpread, vintage ? 0.03 : 0.0);
     emitDiscreteClick(kGuiParamAnalogWarmth, vintage);
+    inBatch_ = false;
     if (callbacks_.commitBatch) callbacks_.commitBatch(callbacks_.ctx);
   }
 
@@ -403,9 +418,16 @@ class WdfPhase90GuiRenderer {
   }
 
   void emitDiscreteClick(uint32_t paramId, double value) noexcept {
+    const bool localBatch = (!inBatch_ && callbacks_.beginBatch != nullptr);
+    if (localBatch && !callbacks_.beginBatch(callbacks_.ctx, 3u)) {
+      return;
+    }
     if (callbacks_.beginGesture) callbacks_.beginGesture(callbacks_.ctx, paramId);
     if (callbacks_.setParam) callbacks_.setParam(callbacks_.ctx, paramId, value);
     if (callbacks_.endGesture) callbacks_.endGesture(callbacks_.ctx, paramId);
+    if (localBatch && callbacks_.commitBatch) {
+      callbacks_.commitBatch(callbacks_.ctx);
+    }
   }
 
   int32_t hitTestKnob(float x, float y) const noexcept {
@@ -964,6 +986,7 @@ class WdfPhase90GuiRenderer {
 
   // Fractional stroke sizing for the engraved controls, independent of the LCD font.
   void engrave(float cx,float y,const char* text,float size,uint32_t color) noexcept {
+    if (!text) return;
     float width=0;
     for (const char* c=text;*c;++c) width+=(*c=='.'||*c==' ')?3.f:6.35f;
     float x=cx-(width-2.35f)*size*.5f;
@@ -1040,8 +1063,9 @@ class WdfPhase90GuiRenderer {
 
   int32_t hoverKnob_ = -1;
   int32_t dragKnob_ = -1;
-  float dragStartY_ = 0.0f;
-  double dragStartNorm_ = 0.0;
+  float lastDragY_ = 0.0f;
+  double dragAccumNorm_ = 0.0;
+  bool inBatch_ = false;
   int32_t activePresetIndex_ = 0;
 
   float smoothPeakIn_ = 0.0f;

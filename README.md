@@ -2,7 +2,7 @@
 
 ![Duna native editor](docs/images/plugin-ui-reference.png)
 
-[Desktop plugin and installation](docs/M4_DESKTOP_PLUGIN.md) · CLAP and VST3. The web simulator and scientific validation tools retain their WDF Phase 90 names.
+[Desktop plugin & installation](docs/M4_DESKTOP_PLUGIN.md) · **Private Beta `0.6.0-beta.1`** (CLAP + VST3) · [Production Readiness Report](docs/M6_PRODUCTION_READINESS.md) · [Guia Beta PT-BR](docs/BETA_TEST_GUIDE_PT_BR.md). The web simulator and scientific validation tools retain their WDF Phase 90 names.
 
 A scientifically grounded, Wave Digital Filter (WDF) virtual-analog simulation of the 1974 **MXR Phase 90** guitar phaser pedal, implementing the time-varying JFET resistor formulation of Giampiccolo et al. (DAFx-24) with an interactive studio UI, offline Reference Listening Lab, and reproducible automated validation suite.
 
@@ -57,6 +57,12 @@ This repository tracks dependencies with `bun.lock` (`bun install --frozen-lockf
 | `npm run validate:external` | Run strict external-reference validation (enforces SHA-256 + all 9 M3.1 multi-metric companion guardrails) |
 | `npm run validate:toolchains` | Run automated `ngspice` Model A & `faust` `ve.mxrPhase90` validation when installed (enabled in external CI) |
 | `npm run validate:native` | Compile native C++17 core (`-fno-exceptions -fno-rtti`), verify bit-level TS parity & run `-O3` benchmarks |
+| `npm run validate:plugin` | Compile native `.clap` binary and run 10-check CLAP conformance, GUI & 4-rate numerical parity (`0.00e+0`) |
+| `npm run validate:desktop` | Run M6 desktop production suite: conformance, stress, state fuzzing, click tests, ASan/UBSan & TSan (`reports/m6-*.json`) |
+| `npm run validate:desktop:stress` | Run M6 desktop stress & sanitizer suites only (`ASan+UBSan`, `TSan`, queue saturation, state fuzz) |
+| `npm run benchmark:desktop` | Run M6 single/multi-instance (1–32×) DSP and 960×500 GUI renderer benchmarks (`reports/m6-desktop-performance.json`) |
+| `npm run package:beta` | Stage clean Private Beta zip archive (`dist-beta/Duna-Stereo-Phaser-0.6.0-beta.1-<Platform>.zip` + `SHA256SUMS.txt`) |
+| `npm run validate:precision` | Run M5 numerical precision study (`float64` vs. mixed precision vs. `float32` + 4-ch SIMD) |
 | `npm run validate:modulation` | Run M2 36-phase frozen-LFO notch tracking, bias, spread, and harmonic analysis |
 | `npm run validate:all` | Run complete offline-safe M2 + M3 validation & benchmark pipeline (`reports/m2-*.json`, `reports/m3-*.json`) |
 
@@ -82,4 +88,8 @@ External companion audio (`polimi-ispl.github.io/mxrphase90`) and upstream MATLA
   - Physical 1974 MXR Phase 90 hardware measurements (Category 5) have not yet been captured or imported; hardware equivalence is **not claimed**.
   - Desktop Node.js/V8 and `x86_64` C++ timings must **not** be extrapolated linearly to embedded MCUs (`ESP32-P4/S3`, `STM32H743`, `RP2350`).
 
-See `docs/M4_NATIVE_CPP_PILOT.md`, `docs/M3_VALIDATION_REPORT.md`, `docs/M3_REALTIME_ARCHITECTURE.md`, and `docs/ROADMAP.md` for full engineering reports and upcoming milestones.
+- **Verified (M1–M6 Desktop Hardening):**
+  - **Duna Stereo Phaser `0.6.0-beta.1` (`io.github.ovelhaaa.wdf-phase90`):** Single authoritative version manifest (`native/plugin/VERSION.json`), click-free 5 ms Bypass/Mix crossfade (`35.4 dB` click suppression, `0.00e+0` steady-state parity), lock-free atomics, guaranteed gesture-end queue reservation, atomic state-load validation, HiDPI Win32/Cocoa hit-testing, and race-free **ASan + UBSan + TSan** passes (`npm run validate:desktop`, `docs/M6_PRODUCTION_READINESS.md`).
+  - Independent `clap-validator` (`0.4.1`) and `pluginval` (`v1.0.4`, strictness `5`) run automatically in `.github/workflows/desktop-plugin.yml` across Windows x64, Linux x64, and macOS arm64; live DAW host tests remain tracked as `MANUAL_VALIDATION_REQUIRED` until Wave 1 private beta execution.
+
+See `docs/M6_PRODUCTION_READINESS.md`, `docs/M6_DEPENDENCY_AUDIT.md`, `docs/M5_PRECISION_STUDY.md`, `docs/M4_DESKTOP_PLUGIN.md`, `docs/M4_NATIVE_CPP_PILOT.md`, and `docs/ROADMAP.md` for full engineering reports and upcoming milestones.

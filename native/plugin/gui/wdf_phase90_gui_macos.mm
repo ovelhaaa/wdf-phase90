@@ -108,9 +108,35 @@
   CGColorSpaceRelease(cs);
 }
 
+- (NSPoint)toLogicalPoint:(NSEvent*)event {
+  const NSPoint pt = [self convertPoint:[event locationInWindow] fromView:nil];
+  const CGFloat bw = self.bounds.size.width;
+  const CGFloat bh = self.bounds.size.height;
+  if (bw > 1.0 && bh > 1.0) {
+    return NSMakePoint(pt.x * static_cast<CGFloat>(wdf_phase90_gui::kLogicalWidth) / bw,
+                       pt.y * static_cast<CGFloat>(wdf_phase90_gui::kLogicalHeight) / bh);
+  }
+  return pt;
+}
+
+- (BOOL)resignFirstResponder {
+  if (renderer_ && renderer_->isDragging()) {
+    renderer_->cancelActiveDrag();
+    [self setNeedsDisplay:YES];
+  }
+  return [super resignFirstResponder];
+}
+
+- (void)viewWillMoveToWindow:(NSWindow*)newWindow {
+  if (newWindow == nil && renderer_ && renderer_->isDragging()) {
+    renderer_->cancelActiveDrag();
+  }
+  [super viewWillMoveToWindow:newWindow];
+}
+
 - (void)mouseDown:(NSEvent*)event {
   if (!renderer_) return;
-  const NSPoint pt = [self convertPoint:[event locationInWindow] fromView:nil];
+  const NSPoint pt = [self toLogicalPoint:event];
   const bool isDbl = ([event clickCount] >= 2);
   renderer_->onMouseDown(static_cast<float>(pt.x), static_cast<float>(pt.y), isDbl);
   [self setNeedsDisplay:YES];
@@ -118,7 +144,7 @@
 
 - (void)mouseDragged:(NSEvent*)event {
   if (!renderer_) return;
-  const NSPoint pt = [self convertPoint:[event locationInWindow] fromView:nil];
+  const NSPoint pt = [self toLogicalPoint:event];
   const bool shift = (([event modifierFlags] & NSEventModifierFlagShift) != 0);
   renderer_->onMouseMove(static_cast<float>(pt.x), static_cast<float>(pt.y), shift);
   [self setNeedsDisplay:YES];
@@ -126,10 +152,13 @@
 
 - (void)mouseMoved:(NSEvent*)event {
   if (!renderer_) return;
-  const NSPoint pt = [self convertPoint:[event locationInWindow] fromView:nil];
+  const NSPoint pt = [self toLogicalPoint:event];
   const bool shift = (([event modifierFlags] & NSEventModifierFlagShift) != 0);
+  const int32_t prevHover = renderer_->hoverKnobIndex();
   renderer_->onMouseMove(static_cast<float>(pt.x), static_cast<float>(pt.y), shift);
-  [self setNeedsDisplay:YES];
+  if (renderer_->isDragging() || renderer_->hoverKnobIndex() != prevHover) {
+    [self setNeedsDisplay:YES];
+  }
 }
 
 - (void)mouseUp:(NSEvent*)event {
@@ -141,7 +170,7 @@
 
 - (void)scrollWheel:(NSEvent*)event {
   if (!renderer_) return;
-  const NSPoint pt = [self convertPoint:[event locationInWindow] fromView:nil];
+  const NSPoint pt = [self toLogicalPoint:event];
   const bool shift = (([event modifierFlags] & NSEventModifierFlagShift) != 0);
   const float delta = static_cast<float>([event scrollingDeltaY]) *
                       ([event hasPreciseScrollingDeltas] ? 0.05f : 1.0f);
@@ -196,6 +225,7 @@ bool WdfPhase90GuiWindow::create(const char* api, bool isFloating) noexcept {
 }
 
 void WdfPhase90GuiWindow::destroy() noexcept {
+  renderer_.cancelActiveDrag();
   if (impl_) {
     if (impl_->view != nil) {
       [impl_->view stopRefreshTimer];
@@ -254,6 +284,7 @@ bool WdfPhase90GuiWindow::show() noexcept {
 
 bool WdfPhase90GuiWindow::hide() noexcept {
   visible_ = false;
+  renderer_.cancelActiveDrag();
   if (impl_ && impl_->view) {
     [impl_->view stopRefreshTimer];
     [impl_->view setHidden:YES];

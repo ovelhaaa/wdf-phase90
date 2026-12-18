@@ -1,20 +1,20 @@
 {
   "schemaVersion": "4.3.0",
-  "generatedAt": "2026-12-17T19:45:08.066Z",
+  "generatedAt": "2026-12-18T00:01:52.960Z",
   "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
   "buildFlags": "-std=c++17 -O3 -shared -fPIC -fvisibility=hidden -fno-exceptions -fno-rtti -Wall -Wextra -Werror",
-  "clapBinaryBytes": 191680,
+  "clapBinaryBytes": 171504,
   "pluginId": "io.github.ovelhaaa.wdf-phase90",
-  "pluginName": "WDF Phase 90",
-  "pluginVersion": "0.4.3",
+  "pluginName": "Duna Stereo Phaser",
+  "pluginVersion": "0.6.0-beta.1",
   "clapVersion": "1.2.6",
   "paramCount": 14,
   "status": "pass",
   "stereoBenchmark48k": {
     "quantumFrames": 128,
-    "avgQuantumMs": 0.01676,
-    "budgetUtilizationPct": 0.6285,
-    "realtimeFactor": 159.11
+    "avgQuantumMs": 0.016376,
+    "budgetUtilizationPct": 0.6141,
+    "realtimeFactor": 162.84
   },
   "checks": [
     {
@@ -69,13 +69,13 @@
       "name": "gui_extension_lifecycle",
       "passed": true,
       "maxAbsError": 0,
-      "detail": "api=x11 size=760x440 embedded=true"
+      "detail": "api=x11 size=960x500 embedded=true"
     },
     {
       "name": "custom_ui_renderer_presets_and_gestures",
       "passed": true,
       "maxAbsError": 0,
-      "detail": "760x440 BGRA faceplate + drag/reset gestures + 10 presets + bypass"
+      "detail": "960x500 BGRA faceplate + drag/reset gestures + 10 presets + bypass"
     }
   ]
 }

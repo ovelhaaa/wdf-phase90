@@ -1,0 +1,199 @@
+{
+  "schemaVersion": "6.0.0",
+  "generatedAt": "2026-12-18T00:03:01.388Z",
+  "product": {
+    "productName": "Duna Stereo Phaser",
+    "projectName": "wdf-phase90",
+    "pluginId": "io.github.ovelhaaa.wdf-phase90",
+    "vendor": "ovelhaaa (wdf-phase90)",
+    "url": "https://github.com/ovelhaaa/wdf-phase90",
+    "version": "0.6.0-beta.1",
+    "numericVersion": "0.6.0",
+    "major": 0,
+    "minor": 6,
+    "patch": 0,
+    "prerelease": "beta.1",
+    "clapVersion": "1.2.6",
+    "formats": [
+      "CLAP",
+      "VST3"
+    ],
+    "gitCommit": "unknown"
+  },
+  "environment": {
+    "os": "linux 4.19.0-gvisor",
+    "arch": "x64",
+    "cpuModel": "unknown",
+    "cpuCores": 2,
+    "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
+    "clapBinaryBytes": 171504,
+    "cmakeAvailable": false
+  },
+  "overallLocalAutomatedStatus": "PASS",
+  "suites": {
+    "clapHostConformanceAndParity": {
+      "status": "PASS",
+      "parsed": {
+        "pluginId": "io.github.ovelhaaa.wdf-phase90",
+        "pluginName": "Duna Stereo Phaser",
+        "pluginVersion": "0.6.0-beta.1",
+        "clapVersion": "1.2.6",
+        "paramCount": 14,
+        "status": "pass",
+        "stereoBenchmark48k": {
+          "quantumFrames": 128,
+          "avgQuantumMs": 0.017302,
+          "budgetUtilizationPct": 0.6488,
+          "realtimeFactor": 154.12
+        },
+        "checks": [
+          {
+            "name": "extensions_and_stereo_ports",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "audio-ports(stereo,64bit,in-place)+params+state+latency(0)+tail"
+          },
+          {
+            "name": "params_metadata_text_and_flush",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "paramCount=14"
+          },
+          {
+            "name": "parity_44100hz",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "fs=44100Hz f64Err=0.00e+00 f32Err=1.46e-08"
+          },
+          {
+            "name": "parity_48000hz",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "fs=48000Hz f64Err=0.00e+00 f32Err=1.48e-08"
+          },
+          {
+            "name": "parity_96000hz",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "fs=96000Hz f64Err=0.00e+00 f32Err=7.34e-09"
+          },
+          {
+            "name": "parity_192000hz",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "fs=192000Hz f64Err=0.00e+00 f32Err=7.39e-09"
+          },
+          {
+            "name": "sample_accurate_inplace_bypass_stereo_nan",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "exact sample-37 split + in-place + NaN-safe bypass + 90deg stereo"
+          },
+          {
+            "name": "state_save_load_roundtrip",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "bytes=124"
+          },
+          {
+            "name": "gui_extension_lifecycle",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "api=x11 size=960x500 embedded=true"
+          },
+          {
+            "name": "custom_ui_renderer_presets_and_gestures",
+            "passed": true,
+            "maxAbsError": 0,
+            "detail": "960x500 BGRA faceplate + drag/reset gestures + 10 presets + bypass"
+          }
+        ]
+      }
+    },
+    "guiQueueBackpressure": {
+      "status": "PASS",
+      "detail": "252-slot backpressure + retry ordering verified"
+    },
+    "guiShiftDragSaturationAndStaleLoadGuard": {
+      "status": "PASS",
+      "detail": "PASS: duna_m6_gui_queue_stress_test (shift-drag + queue-saturation + stale-load-guard)"
+    },
+    "m6StressSuiteRelease": {
+      "status": "PASS",
+      "report": {
+        "pluginId": "io.github.ovelhaaa.wdf-phase90",
+        "pluginName": "Duna Stereo Phaser",
+        "pluginVersion": "0.6.0-beta.1",
+        "status": "PASS",
+        "automationMetrics": {
+          "nonFiniteCount": 0,
+          "maxPeak": 0.799989,
+          "maxDcOffset": 0.2109657,
+          "bypassUnsmoothedStep": 0.338714,
+          "bypassSmoothedMaxDelta": 0.04607,
+          "bypassSuppressionDb": 35.37,
+          "longBypassReactivateMaxDelta": 0.028068,
+          "mixJumpMaxDelta": 0.020967,
+          "presetSweepMaxPeak": 0.687258
+        },
+        "checks": [
+          {
+            "name": "identity_version_and_lockfree",
+            "status": "PASS",
+            "detail": "id=io.github.ovelhaaa.wdf-phase90 name=Duna Stereo Phaser ver=0.6.0-beta.1 lockFree=1 params14=1"
+          },
+          {
+            "name": "lifecycle_and_audio_matrix",
+            "status": "PASS",
+            "detail": "matrix=66(6rates x 11blocks)+var+0f+mono+4ch+10sSilence(3.4e-13)+20xCycles+16inst"
+          },
+          {
+            "name": "automation_and_click_prevention",
+            "status": "PASS",
+            "detail": "nonFinite=0 maxPeak=0.800 bypassStep=0.339->0.0461(35.4dB) longByp=0.0281 mixJump=0.0210"
+          },
+          {
+            "name": "state_persistence_and_fuzz",
+            "status": "PASS",
+            "detail": "v1Fixture124B+1ByteChunkedIO+50xRoundTrip+15MalformedZeroMutation+ClampOK"
+          },
+          {
+            "name": "multithreaded_rt_concurrency",
+            "status": "PASS",
+            "detail": "audioBlocks=600 concurrentMainOps=40 audioFinite=1"
+          }
+        ]
+      }
+    },
+    "sanitizers": {
+      "asanUbsanClapStress": {
+        "status": "PASS",
+        "flags": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "note": "detect_leaks=0 in container without ptrace; memory safety & UB fully active"
+      },
+      "asanUbsanGuiQueueStress": {
+        "status": "PASS",
+        "flags": "-fsanitize=address,undefined -fno-omit-frame-pointer"
+      },
+      "tsanMultithreadedConcurrency": {
+        "status": "PASS",
+        "flags": "-fsanitize=thread -fno-omit-frame-pointer"
+      }
+    },
+    "independentValidators": {
+      "clapValidator": {
+        "status": "NOT_RUN",
+        "toolPath": null,
+        "command": null,
+        "detail": "clap-validator is not installed in this local offline environment; wired into .github/workflows/desktop-plugin.yml for Windows, Linux, and macOS CI runners."
+      },
+      "pluginvalVst3": {
+        "status": "NOT_RUN",
+        "toolPath": null,
+        "strictnessLevel": 5,
+        "command": null,
+        "detail": "pluginval is not installed and cmake/clap-wrapper VST3 build is unavailable in this offline container; wired into .github/workflows/desktop-plugin.yml at strictness >= 5."
+      }
+    }
+  }
+}

@@ -8,3 +8,5 @@ coverage/
 !.env.example
 references/cache/
 native/build/
+build-plugin/
+dist-beta/

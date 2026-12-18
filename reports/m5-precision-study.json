@@ -1,6 +1,6 @@
 {
   "schemaVersion": "5.0.0",
-  "generatedAt": "2026-12-17T19:45:18.679Z",
+  "generatedAt": "2026-12-18T00:02:03.569Z",
   "compiler": "g++ (Debian 12.2.0-14+deb12u1) 12.2.0",
   "status": "pass",
   "guardrails": {
@@ -309,71 +309,71 @@
     {
       "name": "mono_f64_paper_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.007723,
-      "budgetPct": 0.2896,
-      "realtimeFactor": 345.29
+      "avgQuantumMs": 0.008437,
+      "budgetPct": 0.3164,
+      "realtimeFactor": 316.07
     },
     {
       "name": "mono_mixed_paper_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.008044,
-      "budgetPct": 0.3017,
-      "realtimeFactor": 331.51
+      "avgQuantumMs": 0.008173,
+      "budgetPct": 0.3065,
+      "realtimeFactor": 326.27
     },
     {
       "name": "mono_f32_paper_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.007442,
-      "budgetPct": 0.2791,
-      "realtimeFactor": 358.34
+      "avgQuantumMs": 0.007376,
+      "budgetPct": 0.2766,
+      "realtimeFactor": 361.56
     },
     {
       "name": "mono_f64_paper_96k",
       "sampleRate": 96000,
-      "avgQuantumMs": 0.008089,
-      "budgetPct": 0.6067,
-      "realtimeFactor": 164.84
+      "avgQuantumMs": 0.007916,
+      "budgetPct": 0.5937,
+      "realtimeFactor": 168.43
     },
     {
       "name": "mono_mixed_paper_96k",
       "sampleRate": 96000,
-      "avgQuantumMs": 0.009228,
-      "budgetPct": 0.6921,
-      "realtimeFactor": 144.49
+      "avgQuantumMs": 0.008436,
+      "budgetPct": 0.6327,
+      "realtimeFactor": 158.05
     },
     {
       "name": "mono_f32_paper_96k",
       "sampleRate": 96000,
-      "avgQuantumMs": 0.007938,
-      "budgetPct": 0.5953,
-      "realtimeFactor": 167.97
+      "avgQuantumMs": 0.007582,
+      "budgetPct": 0.5687,
+      "realtimeFactor": 175.85
     },
     {
       "name": "mono_f64_vintage_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.016505,
-      "budgetPct": 0.6189,
-      "realtimeFactor": 161.57
+      "avgQuantumMs": 0.015759,
+      "budgetPct": 0.591,
+      "realtimeFactor": 169.22
     },
     {
       "name": "mono_mixed_vintage_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.01551,
-      "budgetPct": 0.5816,
-      "realtimeFactor": 171.93
+      "avgQuantumMs": 0.014061,
+      "budgetPct": 0.5273,
+      "realtimeFactor": 189.65
     },
     {
       "name": "mono_f32_vintage_48k",
       "sampleRate": 48000,
-      "avgQuantumMs": 0.014355,
-      "budgetPct": 0.5383,
-      "realtimeFactor": 185.77
+      "avgQuantumMs": 0.013379,
+      "budgetPct": 0.5017,
+      "realtimeFactor": 199.32
     }
   ],
   "simd4ChComparison48k": {
-    "scalar4ChAvgQuantumMs": 0.028973,
-    "soaSimd4ChAvgQuantumMs": 0.008898,
-    "speedupFactor": 3.256,
+    "scalar4ChAvgQuantumMs": 0.028546,
+    "soaSimd4ChAvgQuantumMs": 0.008797,
+    "speedupFactor": 3.245,
     "parityMaxAbsErrVsScalarF32": 9.834766e-7
   },
   "mcuSuitabilityMatrix": [

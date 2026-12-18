@@ -45,17 +45,50 @@ Long-term engineering plan for a scientifically grounded, musically compelling, 
 - Built portable 4-channel 128-bit SIMD Structure-of-Arrays core (`native/cpp/wdf_phase90_simd_batch.hpp`, SSE/NEON/scalar, **`352 B` total / `88 B/ch`**) achieving **`3.26×` real speedup** (`0.00924 ms` vs `0.03009 ms` per 128-sample @ `48 kHz` quantum, `9.83e-7` parity vs. scalar `WdfCoreF32`).
 - Produced the evidence-based M6 MCU suitability matrix: **`WdfCoreF64`** for **STM32H743**, **`WdfCoreMixed`** for **RP2350** (SP-FPU + DCP) and **ESP32-P4**, and **`WdfCoreMixed`** (or **`WdfCoreF32`** @ 48 kHz only) for **ESP32-S3**.
 
-## M6 — Embedded MCU Bring-Up (STM32H743, RP2350, ESP32-S3, ESP32-P4)
-- Compile `-fno-exceptions -fno-rtti` static-memory C++ core for each target:
-  - **STM32H743** (Cortex-M7, hardware DP-FPU `float64` — natural first reference MCU).
-  - **ESP32-P4** (RISC-V dual-core with FPU/PIE).
-  - **ESP32-S3** (Xtensa LX7 single-precision FPU — informed by M5 precision study).
-  - **RP2350** (Cortex-M33 / Hazard3 FPU).
+## Desktop Commercialization Track (Duna Stereo Phaser — M6–M11)
+
+### M6 — Desktop Plugin Production Readiness & Private Beta (`0.6.0-beta.1`) *(Completed — Pending Live DAW & CI Runner Sign-Off)*
+- **Authoritative Versioning & Frozen Compatibility:** Unified `native/plugin/VERSION.json` (`0.6.0-beta.1` / `0.6.0`, `io.github.ovelhaaa.wdf-phase90`) and `duna_version.hpp` with safe Git commit injection; preserved all 14 parameter IDs, `"WP90"` v1 state compatibility, `960×500` Duna faceplate, and `0.00e+0` scientific DSP parity.
+- **P0/P1 Production Hardening (`docs/M6_INITIAL_AUDIT.md`, `docs/M6_PRODUCTION_READINESS.md`):**
+  - Lock-free atomic `sampleRate`/`isActive`, guaranteed `EndGesture` slot reservation under `GuiEventRingBuffer` saturation, atomic NaN-rejecting state load with stale-GUI-event discarding, zero-latency 5 ms clickless Bypass/Mix crossfade (`35.4 dB` click suppression), strict `activate()`/`process()` guards, Win32/Cocoa HiDPI coordinate mapping, Shift mid-drag zero-jump accumulation, and cross-platform drag cancellation on focus/capture loss & `hide()`/`destroy()`.
+- **Automated Verification & Benchmarks:** `npm run validate:desktop` (host conformance, 66-config rate×block matrix, 10s silence, 16 concurrent instances, 15 malformed-state fuzz cases, **ASan + UBSan**, **TSan**), `npm run benchmark:desktop` (`0.0178 ms` avg / `0.67%` budget @ `48 kHz/128`, linear scaling to 32 instances, `3.52×` GUI `plate_` cache speedup), and CI-wired `clap-validator` (`0.4.1`) + `pluginval` (`v1.0.4`, strictness `5`).
+- **Private Beta Distribution Kit:** Clean `npm run package:beta` zip archives (`CLAP` + `VST3` in CI + `INSTALL.txt`, `QUICK_START.md`, `KNOWN_ISSUES.md`, `THIRD_PARTY_NOTICES.txt`, `BUILD_INFO.json`, `SHA256SUMS.txt`), `docs/M6_DEPENDENCY_AUDIT.md`, `docs/M6_BETA_RELEASE_CHECKLIST.md`, `docs/BETA_TEST_GUIDE_PT_BR.md`, and `docs/BETA_FEEDBACK_TEMPLATE_PT_BR.md`.
+
+### M7 — Private Beta Stabilization & DAW Compatibility Triage (`0.6.x`)
+- Execute Wave 1 real-world DAW compatibility testing across REAPER, Bitwig Studio, Ableton Live, FL Studio, Cubase/Nuendo, Studio One, and Ardour on Windows, macOS, and Linux.
+- Triage real-world tester feedback (HiDPI rendering edge cases, automation quirks, host-specific VST3/CLAP behavior), pin `clap-wrapper` to an immutable release tag, and expand universal macOS (`arm64 + x86_64`) builds.
+
+### M8 — Signed Installers, Notarization & Commercial Compliance (`0.8.x`)
+- Obtain Windows Authenticode code signing and Apple Developer ID signing + `notarytool` notarization for frictionless installation.
+- Build native installers (Windows `.msi`/Inno Setup, macOS `.pkg`/`.dmg`, Linux tarball) and complete Steinberg VST 3 commercial licensing & trademark review (`docs/M6_DEPENDENCY_AUDIT.md`).
+- Add macOS Audio Unit (`AUv2`) target via `clap-wrapper` for Logic Pro / GarageBand workflows.
+
+### M9 — Musical Workflow Expansion (`0.9.x`, Backward-Compatible)
+- Add musician-requested workflow features without breaking v1 state or parameter IDs: DAW Tempo Sync (musical subdivisions), user preset save/load browser, A/B compare, undo/redo, and HiDPI scalable/resizable editor window.
+
+### M10 — Commercial Release Candidate & Mastering-Grade QA (`1.0.0-rc`)
+- Full multi-DAW regression freeze, long-duration soak testing, accessibility/keyboard navigation pass, and finalized English + Portuguese user manuals.
+
+### M11 — Public `1.0.0` Release & Maintenance
+- Public desktop release of **Duna Stereo Phaser 1.0.0** with automated regression CI across scientific, desktop, and packaging targets.
+
+---
+
+## Parallel Embedded MCU & Physical Hardware Track
+
+*(Preserved in parallel with the Desktop Commercialization Track; shares `native/cpp/wdf_phase90_core.hpp` and M5 precision/SIMD findings.)*
+
+### E1 (formerly M6) — Embedded MCU Bring-Up (`STM32H743`, `RP2350`, `ESP32-S3`, `ESP32-P4`)
+- Compile `-fno-exceptions -fno-rtti` static-memory C++ core for each target informed by M5 (`docs/M5_PRECISION_STUDY.md`):
+  - **STM32H743** (Cortex-M7, hardware DP-FPU `float64` — natural first reference MCU using `WdfCoreF64`).
+  - **ESP32-P4** (RISC-V dual-core with FPU/PIE — `WdfCoreMixed`).
+  - **ESP32-S3** (Xtensa LX7 single-precision FPU — `WdfCoreMixed`, or `WdfCoreF32` @ `48 kHz` only).
+  - **RP2350** (Cortex-M33 / Hazard3 FPU + DCP — `WdfCoreMixed`).
 - Measure exact cycles/sample, worst-case ISR jitter, RAM/flash usage, and I2S codec round-trip latency at `48 kHz` / `96 kHz`.
 
-## M7 — Hardware-in-the-Loop & Physical Analog Pedal Validation
+### E2 (formerly M7) — Hardware-in-the-Loop & Physical Analog Pedal Validation
 - Capture synchronized stimulus/response datasets (chirps, multi-amplitude sines, guitar DI) from physical Script Logo / Block Logo MXR Phase 90 units with calibrated voltage scaling (Category 5 evidence).
 - Characterize real analog non-idealities (LM1458/TL062 rail slew/clipping, real 2N5952 quad mismatch, actual LFO oscillator waveform & R28/C8 curvature, 9 V power sag) and calibrate `vintage_musical` against measured hardware without altering `paper_reference`.
 
-## M8 — Release, Packaging & Continuous Cross-Target Verification
-- Unified CI matrix verifying TS reference tests, C++ native tests, AudioWorklet build, and regression envelopes against external LTspice/Faust/hardware vectors on every release.
+### E3 (formerly M8) — Unified Cross-Target Verification
+- Unified CI matrix verifying TS reference tests, C++ native tests, AudioWorklet build, desktop CLAP/VST3 builds, and regression envelopes against external LTspice/Faust/hardware vectors on every release.

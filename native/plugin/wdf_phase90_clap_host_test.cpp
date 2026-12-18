@@ -452,28 +452,37 @@ int main(int argc, char** argv) {
       ok = false;
     }
 
-    // Stateful bypass + NaN sanitization check
+    // Stateful bypass + clickless 5 ms crossfade + NaN sanitization check
     bool bypassOk = true;
-    std::vector<double> nanInL(n, 0.25), nanInR(n, -0.25);
-    nanInL[5] = std::numeric_limits<double>::quiet_NaN();
-    nanInR[9] = std::numeric_limits<double>::infinity();
     EventList bypEv;
     bypEv.events.push_back(makeParamEvent(0u, 13u, 1.0)); // Bypass = ON
     clap_input_events_t inByp{&bypEv, evSize, evGet};
-    double* nanPtrs[2] = {nanInL.data(), nanInR.data()};
-    clap_audio_buffer_t nanBuf{nullptr, nanPtrs, 2u, 0u, 0u};
-    proc.audio_inputs = &nanBuf;
-    proc.audio_outputs = &nanBuf;
-    proc.in_events = &inByp;
-    if (plug->process(plug, &proc) == CLAP_PROCESS_CONTINUE) {
-      for (uint32_t i = 0; i < n; ++i) {
-        if (!std::isfinite(nanInL[i]) || !std::isfinite(nanInR[i])) bypassOk = false;
+    EventList emptyBypEv;
+    clap_input_events_t inEmptyByp{&emptyBypEv, evSize, evGet};
+    for (int blk = 0; blk < 3 && bypassOk; ++blk) {
+      std::vector<double> nanInL(n, 0.25), nanInR(n, -0.25);
+      if (blk == 2) { // After > 5 ms ramp (256 samples > 240 samples @ 48 kHz)
+        nanInL[5] = std::numeric_limits<double>::quiet_NaN();
+        nanInR[9] = std::numeric_limits<double>::infinity();
       }
-      if (nanInL[5] != 0.0 || nanInR[9] != 0.0 || std::fabs(nanInL[0] - 0.25) > 1e-12) {
+      double* nanPtrs[2] = {nanInL.data(), nanInR.data()};
+      clap_audio_buffer_t nanBuf{nullptr, nanPtrs, 2u, 0u, 0u};
+      proc.frames_count = n;
+      proc.audio_inputs = &nanBuf;
+      proc.audio_outputs = &nanBuf;
+      proc.in_events = (blk == 0) ? &inByp : &inEmptyByp;
+      if (plug->process(plug, &proc) == CLAP_PROCESS_CONTINUE) {
+        for (uint32_t i = 0; i < n; ++i) {
+          if (!std::isfinite(nanInL[i]) || !std::isfinite(nanInR[i])) bypassOk = false;
+        }
+        if (blk == 2 && (nanInL[5] != 0.0 || nanInR[9] != 0.0 ||
+                         std::fabs(nanInL[0] - 0.25) > 1e-12 ||
+                         std::fabs(nanInR[0] + 0.25) > 1e-12)) {
+          bypassOk = false;
+        }
+      } else {
         bypassOk = false;
       }
-    } else {
-      bypassOk = false;
     }
 
     // Stereo phase offset (90 deg) produces distinct L vs R wet outputs

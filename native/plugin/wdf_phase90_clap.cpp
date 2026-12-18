@@ -30,6 +30,7 @@
 #include <clap/clap.h>
 
 #include "../cpp/wdf_phase90_core.hpp"
+#include "duna_version.hpp"
 #include "gui/wdf_phase90_gui_platform.hpp"
 
 namespace {
@@ -37,11 +38,11 @@ namespace {
 using wdf_phase90::MXRPhase90WdfCore;
 using wdf_phase90::WdfStatusCode;
 
-constexpr const char* kPluginId = "io.github.ovelhaaa.wdf-phase90";
-constexpr const char* kPluginName = "Duna Stereo Phaser";
-constexpr const char* kPluginVendor = "ovelhaaa (DAFx-24 WDF)";
-constexpr const char* kPluginUrl = "https://github.com/ovelhaaa/wdf-phase90";
-constexpr const char* kPluginVersion = "0.5.1";
+constexpr const char* kPluginId = DUNA_PLUGIN_ID;
+constexpr const char* kPluginName = DUNA_PRODUCT_NAME;
+constexpr const char* kPluginVendor = DUNA_PLUGIN_VENDOR;
+constexpr const char* kPluginUrl = DUNA_PLUGIN_URL;
+constexpr const char* kPluginVersion = DUNA_VERSION_STRING;
 constexpr const char* kPluginDescription =
     "Physical Wave Digital Filter MXR Phase 90 (Giampiccolo et al., DAFx-24)";
 
@@ -127,6 +128,7 @@ enum class GuiEventKind : uint8_t {
 struct GuiEvent {
   GuiEventKind kind = GuiEventKind::ParamValue;
   uint32_t paramId = 0;
+  uint32_t stateGen = 0;
   double value = 0.0;
 };
 
@@ -136,9 +138,10 @@ class GuiEventRingBuffer {
   static constexpr uint32_t kMask = kCapacity - 1u;
 
   // Single GUI producer. Until commit the consumer sees only the old head.
+  // Reserves slots for any currently-open interactive drag EndGesture events.
   bool beginBatch(uint32_t count) noexcept {
     const uint32_t free = (tail_.load(std::memory_order_acquire) - write_ - 1u) & kMask;
-    if (batching_ || count > free) return false;
+    if (batching_ || count + openGestureCount_ > free) return false;
     batching_ = true;
     return true;
   }
@@ -149,15 +152,32 @@ class GuiEventRingBuffer {
   }
 
   bool push(const GuiEvent& ev) noexcept {
-    const uint32_t next = (write_ + 1u) & kMask;
-    if (next == tail_.load(std::memory_order_acquire)) return false;
+    const uint32_t free = (tail_.load(std::memory_order_acquire) - write_ - 1u) & kMask;
+    if (free == 0u) return false;
+
+    if (!batching_) {
+      if (ev.kind == GuiEventKind::BeginGesture) {
+        // Reserve 1 slot for this BeginGesture + 1 slot for its future EndGesture
+        if (free < openGestureCount_ + 2u) return false;
+      } else if (ev.kind == GuiEventKind::ParamValue) {
+        // Never consume slots reserved for open interactive drag EndGesture events
+        if (free <= openGestureCount_) return false;
+      }
+    }
+
     slots_[write_] = ev;
-    write_ = next;
+    write_ = (write_ + 1u) & kMask;
+    if (ev.kind == GuiEventKind::BeginGesture) {
+      ++openGestureCount_;
+    } else if (ev.kind == GuiEventKind::EndGesture && openGestureCount_ > 0u) {
+      --openGestureCount_;
+    }
     if (!batching_) publish();
     return true;
   }
 
   bool batching() const noexcept { return batching_; }
+  uint32_t openGestures() const noexcept { return openGestureCount_; }
 
   // Consumer has separate cursors for local DSP application and host delivery.
   uint32_t snapshot() const noexcept { return head_.load(std::memory_order_acquire); }
@@ -179,6 +199,7 @@ class GuiEventRingBuffer {
 
  private:
   uint32_t write_ = 0;
+  uint32_t openGestureCount_ = 0;
   bool batching_ = false;
   uint32_t applied_ = 0;
   GuiEvent slots_[kCapacity]{};
@@ -193,18 +214,24 @@ struct WdfPhase90ClapPlugin {
   const clap_host_timer_support_t* hostTimer = nullptr;
 
   MXRPhase90WdfCore cores[2];
-  double sampleRate = 48000.0;
-  bool isActive = false;
+  std::atomic<double> sampleRate{48000.0};
+  std::atomic<bool> isActive{false};
 
   // Authoritative parameter store (atomic for lock-free main/audio visibility)
   std::atomic<double> params[kParamCount];
   // Audio-thread shadow copy to detect host/state changes without locks
   double audioParams[kParamCount];
+  // Clickless 5 ms linear ramp for effective wet gain (Bypass & Mix transitions only;
+  // 0.00e+0 steady-state parity, zero added latency, snapped on reset/activate/flush)
+  double currentWetGain = 1.0;
+  double wetRampStep = 1.0 / 240.0;
+
   std::atomic<uint32_t> stateSyncCounter{0};
   uint32_t audioSyncCounter = 0;
 
   // Lock-free GUI -> Audio/Host automation queue
   GuiEventRingBuffer guiQueue;
+  bool activeGuiGestures[kParamCount]{};
   std::atomic<bool> retryScheduled{false};
 
   // Lock-free Audio -> GUI physics telemetry (updated once per block)
@@ -223,10 +250,14 @@ struct WdfPhase90ClapPlugin {
     for (uint32_t i = 0; i < kParamCount; ++i) {
       params[i].store(kParamSpecs[i].defaultVal, std::memory_order_relaxed);
       audioParams[i] = kParamSpecs[i].defaultVal;
+      activeGuiGestures[i] = false;
     }
-    cores[0].prepareChecked(sampleRate);
-    cores[1].prepareChecked(sampleRate);
+    const double fs = sampleRate.load(std::memory_order_relaxed);
+    updateWetRampStep(fs);
+    cores[0].prepareChecked(fs);
+    cores[1].prepareChecked(fs);
     applyAllParamsToCores();
+    snapWetGain();
     publishTelemetrySnapshot(0.0, 0.0);
   }
 
@@ -234,6 +265,19 @@ struct WdfPhase90ClapPlugin {
     unregisterGuiTimer();
     delete guiWindow;
     guiWindow = nullptr;
+  }
+
+  void updateWetRampStep(double fs) noexcept {
+    const double rampSamples = std::floor(fs * 0.005 + 0.5); // 5 ms de-click crossfade
+    wetRampStep = (rampSamples >= 1.0) ? (1.0 / rampSamples) : 1.0;
+  }
+
+  double targetWetGain() const noexcept {
+    return (audioParams[kParamBypass] >= 0.5) ? 0.0 : audioParams[kParamMix];
+  }
+
+  void snapWetGain() noexcept {
+    currentWetGain = targetWetGain();
   }
 
   void registerGuiTimer() noexcept {
@@ -369,13 +413,16 @@ struct WdfPhase90ClapPlugin {
     }
   }
 
-  void syncFromMainThreadIfNeeded() noexcept {
+  void syncFromMainThreadIfNeeded(bool snapMixRamp = false) noexcept {
     const uint32_t cur = stateSyncCounter.load(std::memory_order_acquire);
     if (cur != audioSyncCounter) {
       for (uint32_t i = 0; i < kParamCount; ++i) {
         audioParams[i] = params[i].load(std::memory_order_relaxed);
       }
       applyAllParamsToCores();
+      if (snapMixRamp) {
+        snapWetGain();
+      }
       publishTelemetrySnapshot(0.0, 0.0);
       audioSyncCounter = cur;
     }
@@ -385,7 +432,9 @@ struct WdfPhase90ClapPlugin {
     GuiEvent ev;
     const uint32_t stop = guiQueue.snapshot();
     while (guiQueue.nextLocal(stop, ev)) {
-      if (ev.kind == GuiEventKind::ParamValue) applyParamToCores(ev.paramId, ev.value);
+      if (ev.kind == GuiEventKind::ParamValue && ev.stateGen == audioSyncCounter) {
+        applyParamToCores(ev.paramId, ev.value);
+      }
     }
     while (guiQueue.peekHost(ev)) {
       clap_event_param_gesture_t gesture{};
@@ -408,7 +457,7 @@ struct WdfPhase90ClapPlugin {
       header->space_id = CLAP_CORE_EVENT_SPACE_ID;
       if (!outEv || !outEv->try_push || !outEv->try_push(outEv, header)) {
         // request_flush must not run on the audio thread.
-        if (host && host->request_callback && !retryScheduled.exchange(true))
+        if (host && host->request_callback && !retryScheduled.exchange(true, std::memory_order_acq_rel))
           host->request_callback(host);
         return;
       }
@@ -442,15 +491,19 @@ double guiGetParam(void* ctx, uint32_t paramId) noexcept {
 void guiBeginGesture(void* ctx, uint32_t paramId) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
-  p->guiQueue.push({GuiEventKind::BeginGesture, paramId, 0.0});
-  if (!p->guiQueue.batching()) p->requestHostFlush();
+  const uint32_t gen = p->stateSyncCounter.load(std::memory_order_relaxed);
+  if (p->guiQueue.push({GuiEventKind::BeginGesture, paramId, gen, 0.0})) {
+    p->activeGuiGestures[paramId] = true;
+    if (!p->guiQueue.batching()) p->requestHostFlush();
+  }
 }
 
 void guiSetParam(void* ctx, uint32_t paramId, double value) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
   const double clamped = clampParamValue(paramId, value);
-  if (!p->guiQueue.push({GuiEventKind::ParamValue, paramId, clamped})) return;
+  const uint32_t gen = p->stateSyncCounter.load(std::memory_order_relaxed);
+  if (!p->guiQueue.push({GuiEventKind::ParamValue, paramId, gen, clamped})) return;
   p->params[paramId].store(clamped, std::memory_order_relaxed);
 
   if (!p->guiQueue.batching()) p->requestHostFlush();
@@ -459,8 +512,12 @@ void guiSetParam(void* ctx, uint32_t paramId, double value) noexcept {
 void guiEndGesture(void* ctx, uint32_t paramId) noexcept {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(ctx);
   if (!p || paramId >= kParamCount) return;
-  p->guiQueue.push({GuiEventKind::EndGesture, paramId, 0.0});
-  if (!p->guiQueue.batching()) p->requestHostFlush();
+  if (!p->activeGuiGestures[paramId]) return;
+  const uint32_t gen = p->stateSyncCounter.load(std::memory_order_relaxed);
+  if (p->guiQueue.push({GuiEventKind::EndGesture, paramId, gen, 0.0})) {
+    p->activeGuiGestures[paramId] = false;
+    if (!p->guiQueue.batching()) p->requestHostFlush();
+  }
 }
 
 void guiGetTelemetry(void* ctx, wdf_phase90_gui::GuiTelemetry* out) noexcept {
@@ -471,7 +528,7 @@ void guiGetTelemetry(void* ctx, wdf_phase90_gui::GuiTelemetry* out) noexcept {
   out->rightVoltageV = p->telRightVoltage.load(std::memory_order_relaxed);
   out->peakIn = p->telPeakIn.load(std::memory_order_relaxed);
   out->peakOut = p->telPeakOut.load(std::memory_order_relaxed);
-  out->sampleRate = static_cast<float>(p->sampleRate);
+  out->sampleRate = static_cast<float>(p->sampleRate.load(std::memory_order_relaxed));
 }
 
 // ---------------------------------------------------------------------------
@@ -716,13 +773,17 @@ void CLAP_ABI extParamsFlush(const clap_plugin_t* plugin,
                              const clap_output_events_t* out) {
   if (!plugin || !plugin->plugin_data) return;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  p->syncFromMainThreadIfNeeded();
+  const bool inactive = !p->isActive.load(std::memory_order_acquire);
+  p->syncFromMainThreadIfNeeded(inactive);
   p->drainGuiEvents(out);
   if (in && in->size && in->get) {
     const uint32_t count = in->size(in);
     for (uint32_t i = 0; i < count; ++i) {
       p->handleEvent(in->get(in, i));
     }
+  }
+  if (inactive) {
+    p->snapWetGain();
   }
   p->publishTelemetrySnapshot(0.0, 0.0);
 }
@@ -773,9 +834,16 @@ bool CLAP_ABI extStateLoad(const clap_plugin_t* plugin, const clap_istream_t* st
     uint8_t raw[8];
     if (!readAll(stream, raw, sizeof(raw))) return false;
     const double val = decodeF64LE(raw);
+    if (!std::isfinite(val)) {
+      return false; // Reject corrupted NaN/Inf payload without mutating current state
+    }
     if (i < kParamCount) {
       loaded[i] = clampParamValue(i, val);
     }
+  }
+
+  if (p->guiWindow) {
+    p->guiWindow->renderer().cancelActiveDrag();
   }
 
   for (uint32_t i = 0; i < kParamCount; ++i) {
@@ -783,8 +851,8 @@ bool CLAP_ABI extStateLoad(const clap_plugin_t* plugin, const clap_istream_t* st
   }
   p->stateSyncCounter.fetch_add(1u, std::memory_order_release);
 
-  if (!p->isActive) {
-    p->syncFromMainThreadIfNeeded();
+  if (!p->isActive.load(std::memory_order_acquire)) {
+    p->syncFromMainThreadIfNeeded(true);
   }
   return true;
 }
@@ -807,7 +875,8 @@ uint32_t CLAP_ABI extTailGet(const clap_plugin_t* plugin) {
   const auto* p = static_cast<const WdfPhase90ClapPlugin*>(plugin->plugin_data);
   const double fb = p->params[kParamFeedback].load(std::memory_order_relaxed);
   const double tailSec = fb > 0.01 ? (0.5 + fb * 2.0) : 0.25;
-  return static_cast<uint32_t>(std::llround(p->sampleRate * tailSec));
+  const double fs = p->sampleRate.load(std::memory_order_relaxed);
+  return static_cast<uint32_t>(std::llround(fs * tailSec));
 }
 
 const clap_plugin_tail_t kExtTail = {
@@ -942,6 +1011,7 @@ bool CLAP_ABI extGuiHide(const clap_plugin_t* plugin) {
   if (!plugin || !plugin->plugin_data) return false;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
   if (!p->guiWindow) return false;
+  p->unregisterGuiTimer();
   return p->guiWindow->hide();
 }
 
@@ -1004,12 +1074,14 @@ void CLAP_ABI pluginDestroy(const clap_plugin_t* plugin) {
 
 bool CLAP_ABI pluginActivate(const clap_plugin_t* plugin,
                              double sample_rate,
-                             uint32_t /*min_frames_count*/,
-                             uint32_t /*max_frames_count*/) {
+                             uint32_t min_frames_count,
+                             uint32_t max_frames_count) {
   if (!plugin || !plugin->plugin_data) return false;
-  if (!std::isfinite(sample_rate) || sample_rate <= 0.0) return false;
+  if (!std::isfinite(sample_rate) || sample_rate < 8000.0 || sample_rate > 768000.0) return false;
+  if (min_frames_count == 0u || max_frames_count < min_frames_count) return false;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  p->sampleRate = sample_rate;
+  p->sampleRate.store(sample_rate, std::memory_order_relaxed);
+  p->updateWetRampStep(sample_rate);
 
   const WdfStatusCode s0 = p->cores[0].prepareChecked(sample_rate);
   const WdfStatusCode s1 = p->cores[1].prepareChecked(sample_rate);
@@ -1021,17 +1093,18 @@ bool CLAP_ABI pluginActivate(const clap_plugin_t* plugin,
     p->audioParams[i] = p->params[i].load(std::memory_order_relaxed);
   }
   p->applyAllParamsToCores();
+  p->snapWetGain();
   p->cores[1].setLfoPhase(p->cores[0].getLfoPhase() + p->audioParams[kParamStereoPhaseDeg] / 360.0);
   p->publishTelemetrySnapshot(0.0, 0.0);
   p->audioSyncCounter = p->stateSyncCounter.load(std::memory_order_acquire);
-  p->isActive = true;
+  p->isActive.store(true, std::memory_order_release);
   return true;
 }
 
 void CLAP_ABI pluginDeactivate(const clap_plugin_t* plugin) {
   if (!plugin || !plugin->plugin_data) return;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  p->isActive = false;
+  p->isActive.store(false, std::memory_order_release);
 }
 
 bool CLAP_ABI pluginStartProcessing(const clap_plugin_t* /*plugin*/) {
@@ -1045,6 +1118,7 @@ void CLAP_ABI pluginReset(const clap_plugin_t* plugin) {
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
   p->cores[0].reset(true);
   p->cores[1].reset(true);
+  p->snapWetGain();
   p->cores[1].setLfoPhase(p->cores[0].getLfoPhase() + p->audioParams[kParamStereoPhaseDeg] / 360.0);
   p->publishTelemetrySnapshot(0.0, 0.0);
 }
@@ -1055,14 +1129,14 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
     return CLAP_PROCESS_ERROR;
   }
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  p->syncFromMainThreadIfNeeded();
+  p->syncFromMainThreadIfNeeded(false);
   p->drainGuiEvents(process->out_events);
 
   const uint32_t nframes = process->frames_count;
   const clap_input_events_t* inEv = process->in_events;
   const uint32_t numEvents = (inEv && inEv->size && inEv->get) ? inEv->size(inEv) : 0u;
 
-  if (process->audio_outputs_count == 0 || !process->audio_outputs) {
+  if (nframes == 0u || process->audio_outputs_count == 0 || !process->audio_outputs) {
     for (uint32_t e = 0; e < numEvents; ++e) {
       p->handleEvent(inEv->get(inEv, e));
     }
@@ -1079,6 +1153,7 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
   if (!use64 && !use32) {
     return CLAP_PROCESS_ERROR;
   }
+  outBuf->constant_mask = 0u;
 
   const uint32_t outCh = outBuf->channel_count;
   const uint32_t inCh = inBuf ? inBuf->channel_count : 0u;
@@ -1089,6 +1164,7 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
   uint32_t frame = 0u;
   double blockPeakIn = 0.0;
   double blockPeakOut = 0.0;
+  const double rampStep = p->wetRampStep;
 
   while (frame < nframes) {
     while (evIdx < numEvents) {
@@ -1108,9 +1184,7 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
       }
     }
 
-    const bool bypassed = (p->audioParams[kParamBypass] >= 0.5);
-    const double wetMix = p->audioParams[kParamMix];
-    const double dryMix = 1.0 - wetMix;
+    const double targetWet = p->targetWetGain();
 
     for (uint32_t i = frame; i < nextEventFrame; ++i) {
       double inL = 0.0;
@@ -1135,12 +1209,35 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
       const double absIn = std::fabs(inL) > std::fabs(inR) ? std::fabs(inL) : std::fabs(inR);
       if (absIn > blockPeakIn) blockPeakIn = absIn;
 
-      // Stateful bypass: keep WDF + LFO running continuously so un-bypass is click/phase-safe
+      // Stateful bypass: keep WDF + LFO running continuously so un-bypass is phase-continuous
       const double wetL = p->cores[0].processSample(inL);
       const double wetR = (outCh >= 2u) ? p->cores[1].processSample(inR) : wetL;
 
-      const double outL = bypassed ? inL : (dryMix * inL + wetMix * wetL);
-      const double outR = bypassed ? inR : (dryMix * inR + wetMix * wetR);
+      // Smooth 5 ms linear ramp on Bypass/Mix transitions; exact zero-overhead steady state
+      double wetMix = p->currentWetGain;
+      if (wetMix != targetWet) {
+        const double diff = targetWet - wetMix;
+        if (std::fabs(diff) <= rampStep) {
+          wetMix = targetWet;
+        } else {
+          wetMix += (diff > 0.0) ? rampStep : -rampStep;
+        }
+        p->currentWetGain = wetMix;
+      }
+
+      double outL = 0.0;
+      double outR = 0.0;
+      if (wetMix == 0.0) {
+        outL = inL;
+        outR = inR;
+      } else if (wetMix == 1.0) {
+        outL = wetL;
+        outR = wetR;
+      } else {
+        const double dryMix = 1.0 - wetMix;
+        outL = dryMix * inL + wetMix * wetL;
+        outR = dryMix * inR + wetMix * wetR;
+      }
 
       const double absOut = std::fabs(outL) > std::fabs(outR) ? std::fabs(outL) : std::fabs(outR);
       if (absOut > blockPeakOut) blockPeakOut = absOut;
@@ -1155,6 +1252,17 @@ clap_process_status CLAP_ABI pluginProcess(const clap_plugin_t* plugin,
     }
 
     frame = nextEventFrame;
+  }
+
+  // Defensively zero any extra output channels beyond stereo (if host supplies > 2)
+  if (outCh > 2u) {
+    for (uint32_t ch = 2u; ch < outCh; ++ch) {
+      if (use64 && outBuf->data64[ch]) {
+        std::memset(outBuf->data64[ch], 0, sizeof(double) * nframes);
+      } else if (use32 && outBuf->data32[ch]) {
+        std::memset(outBuf->data32[ch], 0, sizeof(float) * nframes);
+      }
+    }
   }
 
   while (evIdx < numEvents) {
@@ -1181,8 +1289,9 @@ const void* CLAP_ABI pluginGetExtension(const clap_plugin_t* /*plugin*/, const c
 }
 
 void CLAP_ABI pluginOnMainThread(const clap_plugin_t* plugin) {
+  if (!plugin || !plugin->plugin_data) return;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
-  if (p->retryScheduled.exchange(false)) p->requestHostFlush();
+  if (p->retryScheduled.exchange(false, std::memory_order_acq_rel)) p->requestHostFlush();
 }
 
 // ---------------------------------------------------------------------------

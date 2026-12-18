@@ -1,0 +1,124 @@
+{
+  "schemaVersion": "6.0.0",
+  "generatedAt": "2026-12-18T00:03:01.397Z",
+  "productName": "Duna Stereo Phaser",
+  "pluginId": "io.github.ovelhaaa.wdf-phase90",
+  "version": "0.6.0-beta.1",
+  "gitCommit": "unknown",
+  "automatedValidators": {
+    "internalClapHostHarness": "PASS",
+    "m6StressAndSanitizers": "PASS",
+    "clapValidator": "NOT_RUN",
+    "pluginvalVst3Strictness5": "NOT_RUN"
+  },
+  "desktopPlatforms": {
+    "linuxX64": {
+      "clapBuildLocal": "PASS",
+      "vst3BuildLocal": "NOT_RUN",
+      "ciWorkflowConfigured": true,
+      "signingStatus": "unsigned (Linux)",
+      "note": "Local g++ build & ASan/UBSan/TSan verified; VST3 + clap-validator + pluginval run on GitHub Actions ubuntu-latest."
+    },
+    "windowsX64": {
+      "clapBuildLocal": "NOT_RUN",
+      "vst3BuildLocal": "NOT_RUN",
+      "ciWorkflowConfigured": true,
+      "signingStatus": "unsigned (Authenticode not yet configured)",
+      "note": "Built and tested via CMake + MSVC + clap-wrapper + clap-validator + pluginval on GitHub Actions windows-latest."
+    },
+    "macOSArm64": {
+      "clapBuildLocal": "NOT_RUN",
+      "vst3BuildLocal": "NOT_RUN",
+      "ciWorkflowConfigured": true,
+      "signingStatus": "unsigned / unnotarized (Developer ID not yet configured)",
+      "note": "Built and tested via CMake + Xcode/Clang + clap-wrapper + clap-validator + pluginval on GitHub Actions macos-latest (arm64). Universal x86_64+arm64 build is not yet verified."
+    }
+  },
+  "dawHostMatrix": [
+    {
+      "host": "REAPER",
+      "formats": [
+        "CLAP",
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS",
+        "Linux"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "Bitwig Studio",
+      "formats": [
+        "CLAP",
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS",
+        "Linux"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "Ableton Live",
+      "formats": [
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "FL Studio",
+      "formats": [
+        "CLAP",
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "Cubase / Nuendo",
+      "formats": [
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "Studio One",
+      "formats": [
+        "CLAP",
+        "VST3"
+      ],
+      "os": [
+        "Windows",
+        "macOS"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    },
+    {
+      "host": "Ardour / Carla",
+      "formats": [
+        "CLAP",
+        "VST3"
+      ],
+      "os": [
+        "Linux",
+        "Windows",
+        "macOS"
+      ],
+      "status": "MANUAL_VALIDATION_REQUIRED"
+    }
+  ]
+}

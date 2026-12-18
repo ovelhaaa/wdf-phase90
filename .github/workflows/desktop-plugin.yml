@@ -1,19 +1,23 @@
-name: Duna Desktop Audio Plugin Build (Windows / Linux / macOS — CLAP + VST3 + Custom UI)
+name: Duna Desktop Audio Plugin Build, Validation & Private Beta Packaging (Windows / Linux / macOS)
 
 on:
   push:
     branches: [main, master]
     paths:
       - 'native/**'
+      - 'scripts/package-beta.ts'
+      - 'docs/BETA_TEST_GUIDE_PT_BR.md'
       - '.github/workflows/desktop-plugin.yml'
   pull_request:
     paths:
       - 'native/**'
+      - 'scripts/package-beta.ts'
+      - 'docs/BETA_TEST_GUIDE_PT_BR.md'
       - '.github/workflows/desktop-plugin.yml'
   workflow_dispatch:
 
 jobs:
-  build-desktop-plugins:
+  build-and-validate-desktop-plugins:
     strategy:
       fail-fast: false
       matrix:
@@ -25,7 +29,7 @@ jobs:
             platform: Linux-x64
             build_type: Release
           - os: macos-latest
-            platform: macOS
+            platform: macOS-arm64
             build_type: Release
 
     runs-on: ${{ matrix.os }}
@@ -34,80 +38,195 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux audio/X11 build prerequisites (for clap-wrapper VST3)
+      - name: Setup Node.js 22 (for beta packaging script)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install JS tooling dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Linux audio/X11/Xvfb build & validator prerequisites
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libx11-dev
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config libx11-dev xvfb libxrandr-dev libxinerama-dev libxcursor-dev libfreetype6-dev libasound2-dev
 
       - name: Configure CMake (CLAP + VST3 via free-audio/clap-wrapper)
         run: |
-          cmake -S native/plugin -B build-plugin -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DWDF_BUILD_CLAP_WRAPPER=ON -DWDF_BUILD_HOST_TEST=ON
+          cmake -S native/plugin -B build-plugin \
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DWDF_BUILD_CLAP_WRAPPER=ON \
+            -DWDF_BUILD_HOST_TEST=ON
 
-      - name: Build desktop plugin targets & CLAP host test
+      - name: Build desktop plugin targets, stress suite & benchmark
         run: |
           cmake --build build-plugin --config ${{ matrix.build_type }} --parallel
 
-      - name: Verify compiled CLAP binary with native host conformance & parity test (Windows)
+      - name: Run native CLAP conformance, M6 stress suite & benchmark (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $clapFile = Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" -File | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path ci-reports | Out-Null
+          $clapFile = Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" -File |
+            Where-Object { $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" } | Select-Object -First 1
           $hostExe = Get-ChildItem -Path build-plugin -Recurse -Filter "wdf_phase90_clap_host_test.exe" -File | Select-Object -First 1
-          if (-not $clapFile) { throw "Built .clap binary not found" }
-          if (-not $hostExe) { throw "Host test executable not found" }
+          $stressExe = Get-ChildItem -Path build-plugin -Recurse -Filter "duna_m6_stress_test.exe" -File | Select-Object -First 1
+          $benchExe = Get-ChildItem -Path build-plugin -Recurse -Filter "duna_m6_benchmark.exe" -File | Select-Object -First 1
+          if (-not $clapFile -or -not $hostExe -or -not $stressExe -or -not $benchExe) {
+            throw "Required built artifacts missing on Windows"
+          }
           Write-Host "Testing Windows CLAP: $($clapFile.FullName)"
           & $hostExe.FullName $clapFile.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $stressExe.FullName $clapFile.FullName --json | Tee-Object -FilePath ci-reports/m6-stress-Windows-x64.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $benchExe.FullName $clapFile.FullName --json | Out-File -Encoding utf8 ci-reports/m6-bench-Windows-x64.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify compiled CLAP binary with native host conformance & parity test (Linux)
+      - name: Run native CLAP conformance, M6 stress suite & benchmark (Linux)
         if: runner.os == 'Linux'
         run: |
-          CLAP_BIN=$(find build-plugin -type f -name "*.clap" | head -n 1)
-          HOST_BIN=$(find build-plugin -type f -name "wdf_phase90_clap_host_test" | head -n 1)
+          set -euo pipefail
+          mkdir -p ci-reports
+          CLAP_BIN=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type f -name "*.clap" | head -n 1)
+          HOST_BIN=$(find build-plugin -maxdepth 4 -type f -name "wdf_phase90_clap_host_test" | head -n 1)
+          STRESS_BIN=$(find build-plugin -maxdepth 4 -type f -name "duna_m6_stress_test" | head -n 1)
+          BENCH_BIN=$(find build-plugin -maxdepth 4 -type f -name "duna_m6_benchmark" | head -n 1)
           echo "Testing Linux CLAP: ${CLAP_BIN}"
           "${HOST_BIN}" "${CLAP_BIN}"
+          "${STRESS_BIN}" "${CLAP_BIN}" --json | tee ci-reports/m6-stress-Linux-x64.json
+          "${BENCH_BIN}" "${CLAP_BIN}" --json > ci-reports/m6-bench-Linux-x64.json
 
-      - name: Verify compiled CLAP binary with native host conformance & parity test (macOS)
+      - name: Run native CLAP conformance, M6 stress suite & benchmark (macOS)
         if: runner.os == 'macOS'
         run: |
-          CLAP_BUNDLE=$(find build-plugin -type d -name "*.clap" | head -n 1)
+          set -euo pipefail
+          mkdir -p ci-reports
+          CLAP_BUNDLE=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.clap" | head -n 1)
           CLAP_BIN=$(find "${CLAP_BUNDLE}/Contents/MacOS" -type f | head -n 1)
-          HOST_BIN=$(find build-plugin -type f -name "wdf_phase90_clap_host_test" | head -n 1)
-          echo "Testing macOS CLAP binary inside bundle: ${CLAP_BIN}"
+          HOST_BIN=$(find build-plugin -maxdepth 4 -type f -name "wdf_phase90_clap_host_test" | head -n 1)
+          STRESS_BIN=$(find build-plugin -maxdepth 4 -type f -name "duna_m6_stress_test" | head -n 1)
+          BENCH_BIN=$(find build-plugin -maxdepth 4 -type f -name "duna_m6_benchmark" | head -n 1)
+          echo "Testing macOS CLAP binary (${CLAP_BIN}) on $(uname -m)"
           "${HOST_BIN}" "${CLAP_BIN}"
+          "${STRESS_BIN}" "${CLAP_BIN}" --json | tee ci-reports/m6-stress-macOS-arm64.json
+          "${BENCH_BIN}" "${CLAP_BIN}" --json > ci-reports/m6-bench-macOS-arm64.json
 
-      - name: Stage distributable plugin bundles (Windows)
+      - name: Cache clap-validator 0.4.1 binary
+        id: cache-clap-validator
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/clap-validator*
+          key: clap-validator-0.4.1-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Install clap-validator 0.4.1 (if not cached)
+        if: steps.cache-clap-validator.outputs.cache-hit != 'true'
+        run: |
+          cargo install --locked --git https://github.com/free-audio/clap-validator --tag 0.4.1 clap-validator
+
+      - name: Run independent clap-validator on compiled CLAP plugin (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-plugins | Out-Null
-          Get-ChildItem -Path build-plugin -Recurse | Where-Object {
-            ($_.Name -like "*.clap" -or $_.Name -like "*.vst3") -and
-            $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" -and
-            $_.Parent.FullName -notmatch "\.(clap|vst3)([\\/]|$)"
-          } | ForEach-Object {
-            Write-Host "Staging: $($_.FullName)"
-            Copy-Item -Path $_.FullName -Destination dist-plugins -Recurse -Force
-          }
-          Get-ChildItem -Path dist-plugins -Recurse
+          $clapFile = Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" -File |
+            Where-Object { $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" } | Select-Object -First 1
+          Write-Host "Running clap-validator on $($clapFile.FullName)"
+          clap-validator validate "$($clapFile.FullName)" 2>&1 | Tee-Object -FilePath ci-reports/clap-validator-Windows-x64.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Stage distributable plugin bundles (Linux / macOS)
+      - name: Run independent clap-validator on compiled CLAP plugin (Linux / macOS)
         if: runner.os != 'Windows'
         run: |
-          mkdir -p dist-plugins
-          find build-plugin -maxdepth 4 \
-            -not -path "*/_deps/*" \
-            -not -path "*/cpm/*" \
-            -not -path "*/*.clap/*" \
-            -not -path "*/*.vst3/*" \
-            \( -name "*.clap" -o -name "*.vst3" \) \
-            -exec cp -R {} dist-plugins/ \;
-          ls -la dist-plugins
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            CLAP_TARGET=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.clap" | head -n 1)
+          else
+            CLAP_TARGET=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type f -name "*.clap" | head -n 1)
+          fi
+          echo "Running clap-validator on ${CLAP_TARGET}"
+          clap-validator validate "${CLAP_TARGET}" 2>&1 | tee "ci-reports/clap-validator-${{ matrix.platform }}.txt"
 
-      - name: Upload ${{ matrix.platform }} Plugin Artifacts (CLAP + VST3)
+      - name: Download & run independent pluginval v1.0.4 (strictness 5) on VST3 (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vst3Dir = Get-ChildItem -Path build-plugin -Recurse -Filter "*.vst3" -Directory |
+            Where-Object { $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" } | Select-Object -First 1
+          if (-not $vst3Dir) { throw "Built .vst3 bundle not found on Windows" }
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive -Path pluginval.zip -DestinationPath pluginval-bin -Force
+          $pvExe = Get-ChildItem -Path pluginval-bin -Recurse -Filter "pluginval.exe" | Select-Object -First 1
+          Write-Host "Running pluginval strictness 5 on $($vst3Dir.FullName)"
+          & $pvExe.FullName --strictness-level 5 --validate-in-process --validate "$($vst3Dir.FullName)" 2>&1 | Tee-Object -FilePath ci-reports/pluginval-Windows-x64.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Download & run independent pluginval v1.0.4 (strictness 5) on VST3 (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          VST3_DIR=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
+          test -n "${VST3_DIR}"
+          curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip" -o pluginval.zip
+          unzip -q -o pluginval.zip -d pluginval-bin
+          PV_BIN=$(find pluginval-bin -type f -name "pluginval" | head -n 1)
+          chmod +x "${PV_BIN}"
+          echo "Running pluginval strictness 5 under Xvfb on ${VST3_DIR}"
+          xvfb-run -a "${PV_BIN}" --strictness-level 5 --validate-in-process --validate "${VST3_DIR}" 2>&1 | tee ci-reports/pluginval-Linux-x64.txt
+
+      - name: Download & run independent pluginval v1.0.4 (strictness 5) on VST3 (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          VST3_DIR=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
+          test -n "${VST3_DIR}"
+          curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip" -o pluginval.zip
+          unzip -q -o pluginval.zip -d pluginval-bin
+          PV_BIN=$(find pluginval-bin -type f -path "*/MacOS/pluginval" | head -n 1)
+          chmod +x "${PV_BIN}"
+          echo "Running pluginval strictness 5 on ${VST3_DIR}"
+          "${PV_BIN}" --strictness-level 5 --validate-in-process --validate "${VST3_DIR}" 2>&1 | tee ci-reports/pluginval-macOS-arm64.txt
+
+      - name: Package clean Private Beta archive (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $clapTarget = Get-ChildItem -Path build-plugin -Recurse -Filter "*.clap" -File |
+            Where-Object { $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" } | Select-Object -First 1
+          $vst3Target = Get-ChildItem -Path build-plugin -Recurse -Filter "*.vst3" -Directory |
+            Where-Object { $_.FullName -notmatch "[\\/](_deps|cpm)[\\/]" } | Select-Object -First 1
+          $cwRef = (git -C build-plugin/_deps/clap-wrapper-src rev-parse --short=12 HEAD 2>$null)
+          if (-not $cwRef) { $cwRef = "main" }
+          npx tsx scripts/package-beta.ts --platform "${{ matrix.platform }}" --clap "$($clapTarget.FullName)" --vst3 "$($vst3Target.FullName)" --clap-wrapper-ref "$cwRef" --out-dir dist-beta
+
+      - name: Package clean Private Beta archive (Linux / macOS)
+        if: runner.os != 'Windows'
+        run: |
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            CLAP_TARGET=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.clap" | head -n 1)
+          else
+            CLAP_TARGET=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type f -name "*.clap" | head -n 1)
+          fi
+          VST3_TARGET=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
+          CW_REF=$(git -C build-plugin/_deps/clap-wrapper-src rev-parse --short=12 HEAD 2>/dev/null || echo "main")
+          npx tsx scripts/package-beta.ts \
+            --platform "${{ matrix.platform }}" \
+            --clap "${CLAP_TARGET}" \
+            --vst3 "${VST3_TARGET}" \
+            --clap-wrapper-ref "${CW_REF}" \
+            --out-dir dist-beta
+
+      - name: Upload ${{ matrix.platform }} Private Beta Package (CLAP + VST3 + Docs + SHA256)
         uses: actions/upload-artifact@v4
         with:
-          name: Duna-Stereo-Phaser-${{ matrix.platform }}
-          path: dist-plugins/
+          name: Duna-Stereo-Phaser-0.6.0-beta.1-${{ matrix.platform }}
+          path: |
+            dist-beta/*.zip
+            dist-beta/*.zip.sha256
+            ci-reports/*
           if-no-files-found: error
