@@ -120,7 +120,7 @@ function makeInstallTxt(meta: VersionManifest, platformLabel: string, hasVst3: b
     `   - Copy the CLAP plugin into:\n` +
     `       ${clapPath}\n` +
     (hasVst3
-      ? `   - Copy the VST3 bundle into:\n` + `       ${vst3Path}\n\n`
+      ? `   - Copy the .vst3 file or complete bundle into:\n` + `       ${vst3Path}\n\n`
       : `\n`) +
     `3. RESCAN & VERIFY VERSION\n` +
     `   - Restart your DAW (or trigger a plugin rescan in Preferences -> Plug-ins).\n` +
@@ -143,9 +143,9 @@ ${meta.productName} is a real-time Wave Digital Filter (WDF) emulation of the cl
 ## Controls Overview
 - **SPEED (Hero Knob):** Sets LFO rate (\`0.05 Hz\` to \`20.0 Hz\`). Hold **Shift** while dragging for fine control; **double-click** any knob to reset to default; use the **mouse wheel** for stepped nudges.
 - **Factory Presets (\`<\` / \`>\`):** 10 curated starting points, including \`Reference Calibration\` (canonical DAFx-24 scientific model) and musical presets (\`Script Slow\`, \`Script Classic\`, \`Block Resonance\`, \`Subtle Synth\`, etc.).
-- **Voicing Switch (\`PAPER\` / \`VINTAGE\`):** Switches between the pure reference circuit and vintage musical voicing (curved analog LFO, smooth JFET curve, subtle 3% quad mismatch, analog warmth).
+- **PROFILE (\`PAPER\` / \`VINTAGE\`):** Switches between the pure reference circuit and vintage musical voicing (curved analog LFO, smooth JFET curve, subtle 3% quad mismatch, analog warmth).
 - **STAGES / FEEDBACK / SPREAD / BIAS / DEPTH / DUTY:** Circuit-level sculpting controls.
-- **STEREO PHASE (\`0°–180°\`):** Offsets the right-channel LFO phase for wide stereo phaser movement.
+- **STEREO (\`0°–180°\`):** Offsets the right-channel LFO phase for wide stereo phaser movement.
 - **MIX (\`0%–100%\`):** Blends dry and phased signals smoothly.
 - **BYPASS (Orange Key):** Click-free 5 ms crossfade bypass while keeping the LFO running in phase.
 
@@ -267,7 +267,10 @@ function main() {
     throw new Error(`CLAP artifact not found: ${clapInput}`);
   }
 
-  const hasVst3 = Boolean(vst3Input && existsSync(vst3Input));
+  if (process.argv.includes('--vst3') && (!vst3Input || !existsSync(vst3Input))) {
+    throw new Error('Requested VST3 artifact is missing');
+  }
+  const hasVst3 = Boolean(vst3Input);
   const bundleSlug = `Duna-Stereo-Phaser-${versionMeta.version}-${platformLabel}`;
   const stageDir = join(outRoot, bundleSlug);
   const zipPath = join(outRoot, `${bundleSlug}.zip`);
