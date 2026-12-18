@@ -138,12 +138,12 @@ function makeInstallTxt(meta: VersionManifest, platformLabel: string, hasVst3: b
 function makeQuickStartMd(meta: VersionManifest): string {
   return `# ${meta.productName} — Quick Start (${meta.version})
 
-${meta.productName} is a real-time Wave Digital Filter (WDF) emulation of the classic 1970s 4-stage optical/JFET phaser circuit, extended for stereo DAW workflows.
+${meta.productName} is a real-time Wave Digital Filter (WDF) emulation of the classic 1970s 4-stage JFET phaser circuit, extended for stereo DAW workflows.
 
 ## Controls Overview
 - **SPEED (Hero Knob):** Sets LFO rate (\`0.05 Hz\` to \`20.0 Hz\`). Hold **Shift** while dragging for fine control; **double-click** any knob to reset to default; use the **mouse wheel** for stepped nudges.
 - **Factory Presets (\`<\` / \`>\`):** 10 curated starting points, including \`Reference Calibration\` (canonical DAFx-24 scientific model) and musical presets (\`Script Slow\`, \`Script Classic\`, \`Block Resonance\`, \`Subtle Synth\`, etc.).
-- **Voicing Switch (\`REF\` / \`VINT\`):** Switches between the pure reference circuit and vintage musical voicing (curved analog LFO, smooth JFET curve, subtle 3% quad mismatch, analog warmth).
+- **Voicing Switch (\`PAPER\` / \`VINTAGE\`):** Switches between the pure reference circuit and vintage musical voicing (curved analog LFO, smooth JFET curve, subtle 3% quad mismatch, analog warmth).
 - **STAGES / FEEDBACK / SPREAD / BIAS / DEPTH / DUTY:** Circuit-level sculpting controls.
 - **STEREO PHASE (\`0°–180°\`):** Offsets the right-channel LFO phase for wide stereo phaser movement.
 - **MIX (\`0%–100%\`):** Blends dry and phased signals smoothly.
@@ -164,7 +164,7 @@ Package target: \`${platformLabel}\`
 ## Important Beta Scope Notes
 1. **Unsigned / Unnotarized Binaries:** This private beta is not yet code-signed (Windows Authenticode) or Apple Developer ID notarized (macOS).
 2. **Fixed Window Canvas (960×500 logical px):** The hardware-inspired editor window uses a fixed aspect ratio and does not yet support free user drag-resizing. High-DPI coordinate scaling is mapped automatically on Windows and macOS; please report any blurry scaling or offset mouse clicks along with your monitor DPI/scale setting.
-3. **Host Matrix Still In Manual Testing:** Automated CLAP conformance, stress, and sanitizer checks pass, and CI runs independent \`clap-validator\` / \`pluginval\` checks, but real-world DAW testing (REAPER, Ableton Live, FL Studio, Logic/VST3 hosts, Bitwig, Cubase, Studio One) is actively being collected during this private beta.
+3. **Host Matrix Still In Manual Testing:** Automated CLAP conformance, stress, and sanitizer checks pass, and CI runs independent \`clap-validator\` / \`pluginval\` checks, but real-world DAW testing (REAPER, Ableton Live, FL Studio, Bitwig, Cubase, Studio One) is actively being collected during this private beta.
 4. **Intentionally Deferred Features (Planned for Future Milestones):**
    - DAW Tempo Sync (musical note subdivisions)
    - User Preset Save/Load Browser & A/B Compare
@@ -307,6 +307,10 @@ function main() {
   );
   if (existsSync('docs/BETA_TEST_GUIDE_PT_BR.md')) {
     cpSync('docs/BETA_TEST_GUIDE_PT_BR.md', join(stageDir, 'BETA_TEST_GUIDE_PT_BR.md'));
+  }
+
+  if (existsSync('docs/BETA_FEEDBACK_TEMPLATE_PT_BR.md')) {
+    cpSync('docs/BETA_FEEDBACK_TEMPLATE_PT_BR.md', join(stageDir, 'BETA_FEEDBACK_TEMPLATE_PT_BR.md'));
   }
 
   // Write BUILD_INFO.json

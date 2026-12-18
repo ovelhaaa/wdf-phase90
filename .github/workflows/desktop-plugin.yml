@@ -54,14 +54,11 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build pkg-config libx11-dev xvfb libxrandr-dev libxinerama-dev libxcursor-dev libfreetype6-dev libasound2-dev
+            cmake ninja-build pkg-config libx11-dev xvfb xauth libxrandr-dev libxinerama-dev libxcursor-dev libfreetype6-dev libasound2-dev
 
       - name: Configure CMake (CLAP + VST3 via free-audio/clap-wrapper)
         run: |
-          cmake -S native/plugin -B build-plugin \
-            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-            -DWDF_BUILD_CLAP_WRAPPER=ON \
-            -DWDF_BUILD_HOST_TEST=ON
+          cmake -S native/plugin -B build-plugin -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DWDF_BUILD_CLAP_WRAPPER=ON -DWDF_BUILD_HOST_TEST=ON
 
       - name: Build desktop plugin targets, stress suite & benchmark
         run: |
@@ -170,7 +167,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           set -euo pipefail
-          VST3_DIR=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
+          VST3_DIR=$(find "$PWD/build-plugin" -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
           test -n "${VST3_DIR}"
           curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip" -o pluginval.zip
           unzip -q -o pluginval.zip -d pluginval-bin
@@ -183,7 +180,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          VST3_DIR=$(find build-plugin -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
+          VST3_DIR=$(find "$PWD/build-plugin" -maxdepth 4 -not -path "*/_deps/*" -type d -name "*.vst3" | head -n 1)
           test -n "${VST3_DIR}"
           curl -fSL "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip" -o pluginval.zip
           unzip -q -o pluginval.zip -d pluginval-bin

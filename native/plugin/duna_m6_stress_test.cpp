@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
   // 2. Host Lifecycle & Full Audio Configuration Matrix
   // =========================================================================
   {
-    const double rates[] = {44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0};
+    const double rates[] = {1000.0, 1234.5678, 8000.0, 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0};
     const uint32_t blocks[] = {1, 7, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096};
     bool ok = true;
     uint32_t configsTested = 0;
@@ -349,7 +349,7 @@ int main(int argc, char** argv) {
 
     // Invalid activate guards
     if (ok) {
-      if (plug->activate(plug, 0.0, 1, 128) || plug->activate(plug, -48000.0, 1, 128) ||
+      if (plug->activate(plug, 999.0, 1, 128) || plug->activate(plug, 0.0, 1, 128) || plug->activate(plug, -48000.0, 1, 128) ||
           plug->activate(plug, std::numeric_limits<double>::quiet_NaN(), 1, 128) ||
           plug->activate(plug, 1e9, 1, 128) || plug->activate(plug, 48000.0, 0, 128) ||
           plug->activate(plug, 48000.0, 256, 128)) {
@@ -598,7 +598,7 @@ int main(int argc, char** argv) {
 
     char buf[220];
     std::snprintf(buf, sizeof(buf),
-                  "matrix=%u(6rates x 11blocks)+var+0f+mono+4ch+10sSilence(%.1e)+20xCycles+16inst",
+                  "matrix=%u(9rates x 11blocks)+var+0f+mono+4ch+10sSilence(%.1e)+20xCycles+16inst",
                   configsTested, silenceMaxPeak);
     checks.push_back({"lifecycle_and_audio_matrix", ok, buf});
   }
