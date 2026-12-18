@@ -156,6 +156,17 @@ int main() {
     clap_plugin_t fakePlug{};
     fakePlug.plugin_data = &p;
 
+    unsigned rescans = 0;
+    clap_host_t host{};
+    host.host_data = &rescans;
+    clap_host_params_t paramsExt{};
+    paramsExt.rescan = [](const clap_host_t* h, clap_param_rescan_flags flags) {
+      assert(flags == CLAP_PARAM_RESCAN_VALUES);
+      ++*static_cast<unsigned*>(h->host_data);
+    };
+    p.host = &host;
+    p.hostParams = &paramsExt;
+
     // Save state with Speed = 1.25 Hz
     p.params[kParamSpeedHz].store(1.25);
     p.audioParams[kParamSpeedHz] = 1.25;
@@ -175,6 +186,7 @@ int main() {
     saved.pos = 0;
     clap_istream_t is{&saved, rawRead};
     assert(extStateLoad(&fakePlug, &is));
+    assert(rescans == 1);
     assert(std::fabs(p.params[kParamSpeedHz].load() - 1.25) < 1e-12);
 
     // Now audio thread runs syncFromMainThreadIfNeeded() + drainGuiEvents()
@@ -187,6 +199,14 @@ int main() {
     assert(std::fabs(p.audioParams[kParamSpeedHz] - 1.25) < 1e-12);
     assert(std::fabs(p.params[kParamSpeedHz].load() - 1.25) < 1e-12);
     assert(gt.allBalanced());
+    assert(gt.valueCount[kParamSpeedHz] == 0);
+
+    // Fresh edits must still reach the host after a restore.
+    ui.onMouseDown(112.0f, 258.0f, false);
+    ui.onMouseMove(112.0f, 238.0f, false);
+    ui.onMouseUp();
+    p.drainGuiEvents(&out);
+    assert(gt.valueCount[kParamSpeedHz] > 0 && gt.allBalanced());
   }
 
   std::printf("PASS: duna_m6_gui_queue_stress_test (shift-drag + queue-saturation + stale-load-guard)\n");

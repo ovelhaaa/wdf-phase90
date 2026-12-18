@@ -437,6 +437,13 @@ struct WdfPhase90ClapPlugin {
       }
     }
     while (guiQueue.peekHost(ev)) {
+      // A restore supersedes pending edits, including retries rejected by the host.
+      // Keep gesture boundaries paired even if Begin was already delivered.
+      if (ev.kind == GuiEventKind::ParamValue &&
+          ev.stateGen != stateSyncCounter.load(std::memory_order_acquire)) {
+        guiQueue.acceptHost();
+        continue;
+      }
       clap_event_param_gesture_t gesture{};
       clap_event_param_value_t value{};
       clap_event_header_t* header = nullptr;
@@ -854,6 +861,10 @@ bool CLAP_ABI extStateLoad(const clap_plugin_t* plugin, const clap_istream_t* st
   if (!p->isActive.load(std::memory_order_acquire)) {
     p->syncFromMainThreadIfNeeded(true);
   }
+  // CLAP state.load is a main-thread call. Publish all values before notifying the host.
+  if (p->host && p->hostParams && p->hostParams->rescan) {
+    p->hostParams->rescan(p->host, CLAP_PARAM_RESCAN_VALUES);
+  }
   return true;
 }
 
@@ -1077,7 +1088,7 @@ bool CLAP_ABI pluginActivate(const clap_plugin_t* plugin,
                              uint32_t min_frames_count,
                              uint32_t max_frames_count) {
   if (!plugin || !plugin->plugin_data) return false;
-  if (!std::isfinite(sample_rate) || sample_rate < 8000.0 || sample_rate > 768000.0) return false;
+  if (!std::isfinite(sample_rate) || sample_rate < 1000.0 || sample_rate > 768000.0) return false;
   if (min_frames_count == 0u || max_frames_count < min_frames_count) return false;
   auto* p = static_cast<WdfPhase90ClapPlugin*>(plugin->plugin_data);
   p->sampleRate.store(sample_rate, std::memory_order_relaxed);

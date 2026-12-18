@@ -22,7 +22,7 @@ Extraia o arquivo `.zip` recebido e copie o arquivo/pasta do plugin para a pasta
 ### Windows (64 bits)
 - **CLAP:** copie `CLAP\Duna Stereo Phaser.clap` para  
   `C:\Program Files\Common Files\CLAP\`
-- **VST3:** copie a pasta `VST3\Duna Stereo Phaser.vst3` para  
+- **VST3:** copie o arquivo ou pacote `VST3\Duna Stereo Phaser.vst3` para
   `C:\Program Files\Common Files\VST3\`
 
 ### macOS (Apple Silicon)
@@ -57,8 +57,8 @@ Siga estes 12 passos rápidos e anote qualquer comportamento estranho:
 2. **Tamanho e nitidez da janela:** A interface `960×500` abre completa, sem cortes, sem bordas pretas estranhas e com cliques alinhados nos botões? (Principalmente se você usa monitor 4K ou escala de tela 125% / 150% / 200%.)
 3. **Knob principal (`SPEED`) e ajuste fino:** Arraste o knob grande `SPEED` para cima e para baixo. Segure **Shift** no meio do movimento — o valor deve continuar suave, **sem dar pulos**. Teste também a **rodinha do mouse** e o **duplo clique** (volta ao padrão `2.00 Hz`).
 4. **Todos os 10 presets de fábrica:** Clique nas setas `<` e `>` no topo para passar por todos os 10 presets (*Reference Calibration*, *Script Slow*, *Script Classic*, *Script Fast*, *Deep Sweep*, *Funk Phase*, *Vintage Mismatch*, *Block Resonance*, *Subtle Synth*, *Experimental Bias*). O som muda de forma limpa, sem estalos violentos ou silêncio travado?
-5. **Chave `REF` / `VINT` e controles secundários:** Alterne entre `REF` e `VINT`, e mexa em `STAGES`, `FEEDBACK`, `SPREAD`, `BIAS`, `DEPTH` e `DUTY`. Tudo responde suavemente?
-6. **Estéreo (`STEREO PHASE`) e `MIX`:** Com o som tocando, leve `STEREO PHASE` para `90°` e `180°`, e varie `MIX` de `0%` a `100%`. Note a imagem estéreo e verifique se existe algum estalo ao mover o `MIX` rapidamente.
+5. **Chave `PAPER` / `VINTAGE` e controles secundários:** Alterne entre `PAPER` e `VINTAGE`, e mexa em `STAGES`, `FEEDBACK`, `SPREAD`, `BIAS`, `DEPTH` e `DUTY`. Tudo responde suavemente?
+6. **Estéreo (`STEREO`) e `MIX`:** Com o som tocando, leve `STEREO` para `90°` e `180°`, e varie `MIX` de `0%` a `100%`. Note a imagem estéreo e verifique se existe algum estalo ao mover o `MIX` rapidamente.
 7. **Botão `BYPASS` (tecla laranja):** Com uma nota sustentada ou acorde tocando, ligue e desligue o `BYPASS` várias vezes. A transição deve ser limpa (sem clique/pop alto) e o LED deve refletir o estado corretamente.
 8. **Automação da DAW:** Grave ou desenhe uma automação rápida para `Speed`, `Mix` e `Bypass` na timeline da DAW. Teste tanto com a janela do plugin **aberta** quanto **fechada**.
 9. **Salvar e reabrir o projeto:** Monte uma regulagem personalizada (fora dos presets), salve o projeto da DAW, feche a DAW completamente, reabra o projeto e confira se **todos os controles e o som voltaram exatamente iguais**.
@@ -73,7 +73,7 @@ Siga estes 12 passos rápidos e anote qualquer comportamento estranho:
 Não existem respostas "certas" — queremos ouvir sua percepção real, inclusive críticas:
 - Em quais instrumentos você testou (guitarra limpa, distorcida, synth, Rhodes, baixo, voz, bateria)?
 - Como você descreveria a sonoridade geral do phaser nos presets clássicos (*Script Slow / Classic*) e no modo com ressonância (*Block Resonance*)?
-- O alcance dos controles (`SPEED`, `FEEDBACK`, `STEREO PHASE`, `MIX`) parece natural e fácil de regular, ou algum parâmetro parece sensível demais / tímido demais?
+- O alcance dos controles (`SPEED`, `FEEDBACK`, `STEREO`, `MIX`) parece natural e fácil de regular, ou algum parâmetro parece sensível demais / tímido demais?
 - O que faltou ou atrapalhou seu fluxo de trabalho durante uma sessão real?
 - Em que situações você usaria (ou não usaria) este plugin em uma mixagem ou gravação de verdade?
 
